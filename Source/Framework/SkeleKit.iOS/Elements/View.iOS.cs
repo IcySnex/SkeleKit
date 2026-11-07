@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using CoreAnimation;
+using CoreFoundation;
 using ObjCRuntime;
 
 namespace SkeleKit;
@@ -102,6 +103,19 @@ public abstract partial class View
 			Easing.EaseIn => UIViewAnimationOptions.CurveEaseIn,
 			Easing.EaseOut => UIViewAnimationOptions.CurveEaseOut,
 			_ => UIViewAnimationOptions.CurveEaseInOut
+		};
+
+	static UIViewAnimationOptions Options(
+		TransitionStyle style) =>
+		style switch
+		{
+			TransitionStyle.FlipFromLeft => UIViewAnimationOptions.TransitionFlipFromLeft,
+			TransitionStyle.FlipFromRight => UIViewAnimationOptions.TransitionFlipFromRight,
+			TransitionStyle.FlipFromTop => UIViewAnimationOptions.TransitionFlipFromTop,
+			TransitionStyle.FlipFromBottom => UIViewAnimationOptions.TransitionFlipFromBottom,
+			TransitionStyle.CurlUp => UIViewAnimationOptions.TransitionCurlUp,
+			TransitionStyle.CurlDown => UIViewAnimationOptions.TransitionCurlDown,
+			_ => UIViewAnimationOptions.TransitionCrossDissolve
 		};
 
 	static GestureState StateOf(
@@ -978,6 +992,59 @@ public abstract partial class View
 				animated,
 				done);
 		}
+	}
+
+	/// <summary>
+	/// Transitions this view from its current look to the one produced by <paramref name="changes"/>, using <paramref name="style"/>.
+	/// </summary>
+	/// <remarks>Use it for changes that can't be animated as properties, such as swapping an image or symbol.</remarks>
+	/// <param name="style">How the old look gives way to the new one.</param>
+	/// <param name="seconds">The transition duration, in seconds.</param>
+	/// <param name="changes">The changes to transition to.</param>
+	/// <param name="completed">Called when the transition completes, with whether it finished normally.</param>
+	public void Transition(
+		TransitionStyle style,
+		double seconds,
+		Action changes,
+		Action<bool>? completed = null) =>
+		Transition(style, Animation.Ease(seconds), changes, completed);
+
+	/// <summary>
+	/// Transitions this view from its current look to the one produced by <paramref name="changes"/>, using <paramref name="style"/> and following <paramref name="animation"/>.
+	/// </summary>
+	/// <remarks>Uses the animation's duration, easing and delay; a spring runs eased in and out for its duration. When the view isn't realized, <paramref name="changes"/> runs right away without a transition.</remarks>
+	/// <param name="style">How the old look gives way to the new one.</param>
+	/// <param name="animation">The timing and easing to use.</param>
+	/// <param name="changes">The changes to transition to.</param>
+	/// <param name="completed">Called when the transition completes, with whether it finished normally.</param>
+	public void Transition(
+		TransitionStyle style,
+		Animation animation,
+		Action changes,
+		Action<bool>? completed = null)
+	{
+		UIViewAnimationOptions options = Options(style) | Options(animation.SpringDamping is null ? animation.Easing : Easing.EaseInOut);
+
+		void Run()
+		{
+			if (native is null)
+			{
+				changes();
+				completed?.Invoke(true);
+				return;
+			}
+
+			UIView.TransitionNotify(native, animation.Duration, options, changes, finished => completed?.Invoke(finished));
+		}
+
+		if (animation.Delay > 0)
+		{
+			DispatchQueue.MainQueue.DispatchAfter(
+				new(DispatchTime.Now, TimeSpan.FromSeconds(animation.Delay)),
+				Run);
+		}
+		else
+			Run();
 	}
 
 }
