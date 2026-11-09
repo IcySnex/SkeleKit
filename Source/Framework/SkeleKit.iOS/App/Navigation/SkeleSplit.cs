@@ -162,7 +162,7 @@ internal sealed class SkeleSplit : UISplitViewController
 					PreferredSupplementaryColumnWidthFraction = fraction;
 					MaximumSupplementaryColumnWidth = (nfloat)double.PositiveInfinity;
 					break;
-				case SplitViewColumn.Secondary:
+				case SplitViewColumn.Secondary when OperatingSystem.IsIOSVersionAtLeast(26):
 					PreferredSecondaryColumnWidthFraction = fraction;
 					break;
 				case SplitViewColumn.Inspector when OperatingSystem.IsIOSVersionAtLeast(26):
