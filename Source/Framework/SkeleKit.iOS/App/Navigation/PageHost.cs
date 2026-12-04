@@ -1554,7 +1554,7 @@ internal sealed class PageHost : UIViewController
 		}
 		else
 		{
-			List<UIBarButtonItem> leading = [];
+			List<UIBarButtonItem> leading = ReplacesBackButton() ? [GuardedBackItem()] : [];
 			foreach (List<UIBarButtonItem> items in leadingGroups)
 			{
 				if (OperatingSystem.IsIOSVersionAtLeast(26) && leading.Count > 0)
@@ -1718,6 +1718,10 @@ internal sealed class PageHost : UIViewController
 
 	void ApplyBackGuard()
 	{
+		// iOS 15 has no back action to reroute; the toolbar renders a guarded back item instead
+		if (!OperatingSystem.IsIOSVersionAtLeast(16))
+			return;
+
 		if (Page?.ConfirmLeave is null)
 		{
 			// the guard is gone: restore the back button's default pop
@@ -1742,6 +1746,7 @@ internal sealed class PageHost : UIViewController
 		NavigationItem.BackAction = backAction;
 	}
 
+	[SupportedOSPlatform("ios16.0")]
 	void ClearBackGuard()
 	{
 		if (backAction is null)
@@ -1791,7 +1796,38 @@ internal sealed class PageHost : UIViewController
 	}
 
 	void ApplyBackButtonVisibility() =>
-		NavigationItem.HidesBackButton = HidesBackButton();
+		NavigationItem.HidesBackButton = HidesBackButton() || ReplacesBackButton();
+
+	bool ReplacesBackButton() =>
+		!OperatingSystem.IsIOSVersionAtLeast(16)
+		&& Page?.ConfirmLeave is not null
+		&& NavigationController?.ViewControllers is { } controllers
+		&& Array.IndexOf(controllers, this) > 0
+		&& !HidesBackButton();
+
+	UIBarButtonItem GuardedBackItem()
+	{
+		UIViewController[] controllers = NavigationController!.ViewControllers!;
+		UINavigationItem previous = controllers[Array.IndexOf(controllers, this) - 1].NavigationItem;
+
+		UIButtonConfiguration configuration = UIButtonConfiguration.PlainButtonConfiguration;
+		configuration.Image = UIImage.GetSystemImage(
+			"chevron.backward",
+			UIImageSymbolConfiguration.Create(17, UIImageSymbolWeight.Semibold, UIImageSymbolScale.Large));
+		configuration.Title = previous.BackButtonDisplayMode switch
+		{
+			UINavigationItemBackButtonDisplayMode.Minimal => null,
+			UINavigationItemBackButtonDisplayMode.Generic => NSBundle.FromClass(new Class(typeof(UIView))).GetLocalizedString("Back", "Back", null),
+			_ => previous.BackButtonTitle ?? previous.Title
+		};
+		configuration.ImagePadding = 6;
+		configuration.ContentInsets = new(0, -8, 0, 0);
+
+		UIButton button = UIButton.GetButton(configuration, UIAction.Create(_ => ConfirmBack()));
+		button.AccessibilityLabel = configuration.Title ?? "Back";
+
+		return new(button);
+	}
 
 	bool HidesBackButton()
 	{
@@ -1892,6 +1928,12 @@ internal sealed class PageHost : UIViewController
 	{
 		if (Page is null || !IsViewLoaded)
 			return;
+
+		if (!OperatingSystem.IsIOSVersionAtLeast(16))
+		{
+			ApplyToolbar(Page);
+			ApplyBackButtonVisibility();
+		}
 
 		ApplyBackGuard();
 		ApplySheetGuard();
