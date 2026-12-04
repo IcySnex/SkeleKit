@@ -3550,6 +3550,9 @@ internal sealed class SkeleCell(
 		if (fixedSize || Hosted is null)
 			return layoutAttributes;
 
+		// accessories narrow the content view, and the hosted content insets itself to match during
+		// layout; laying out first measures a fresh cell at the width it is arranged at
+		LayoutIfNeeded();
 		Hosted.Measure(new(layoutAttributes.Frame.Width, double.PositiveInfinity));
 
 		double height = Hosted.DesiredSize.Height;
