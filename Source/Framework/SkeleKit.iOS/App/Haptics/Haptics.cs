@@ -68,7 +68,10 @@ internal sealed class Haptics(
 			_ => UIImpactFeedbackStyle.Medium
 		};
 
-		using UIImpactFeedbackGenerator generator = UIImpactFeedbackGenerator.GetFeedbackGenerator(type, anchor);
+		// view-anchored generators exist from iOS 17.5; earlier ones play app-wide
+		using UIImpactFeedbackGenerator generator = OperatingSystem.IsIOSVersionAtLeast(17, 5)
+			? UIImpactFeedbackGenerator.GetFeedbackGenerator(type, anchor)
+			: new(type);
 
 		generator.Prepare();
 		generator.ImpactOccurred();
@@ -82,7 +85,9 @@ internal sealed class Haptics(
 			return;
 		}
 
-		using UISelectionFeedbackGenerator generator = UISelectionFeedbackGenerator.GetFeedbackGenerator(anchor);
+		using UISelectionFeedbackGenerator generator = OperatingSystem.IsIOSVersionAtLeast(17, 5)
+			? UISelectionFeedbackGenerator.GetFeedbackGenerator(anchor)
+			: new();
 
 		generator.Prepare();
 		generator.SelectionChanged();
@@ -104,7 +109,9 @@ internal sealed class Haptics(
 			_ => UINotificationFeedbackType.Success
 		};
 
-		using UINotificationFeedbackGenerator generator = UINotificationFeedbackGenerator.GetFeedbackGenerator(anchor);
+		using UINotificationFeedbackGenerator generator = OperatingSystem.IsIOSVersionAtLeast(17, 5)
+			? UINotificationFeedbackGenerator.GetFeedbackGenerator(anchor)
+			: new();
 
 		generator.Prepare();
 		generator.NotificationOccurred(type);
