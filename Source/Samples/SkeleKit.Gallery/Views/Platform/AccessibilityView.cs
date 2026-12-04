@@ -42,7 +42,8 @@ internal sealed class AccessibilityView : ShowcaseView<AccessibilityViewModel>
 						VerticalAlignment = VerticalAlignment.Center,
 						Width = 24,
 						Height = 24,
-						Source = ImageSource.Symbol("accessibility", size: 20),
+						Source = ImageSource.Symbol("accessibility", size: 20)
+							.Or(ImageSource.Symbol("figure.stand", size: 20)),
 						Tint = Colors.Teal
 					},
 

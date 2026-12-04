@@ -6,7 +6,8 @@ internal sealed record GalleryTopic(
 	string Symbol,
 	Color Accent,
 	GalleryArea Area,
-	Type Destination)
+	Type Destination,
+	string? FallbackSymbol = null)
 {
 	public string SearchSummary => $"{Area} · {Summary}";
 }

@@ -14,9 +14,7 @@ internal sealed class TopicCell : ItemView<GalleryTopic>
 		icon = new()
 		{
 			HorizontalAlignment = HorizontalAlignment.Center,
-			VerticalAlignment = VerticalAlignment.Center,
-			Source = Bind(topic => topic.Symbol)
-				.ConvertTo(symbol => ImageSource.Symbol(symbol, size: 19, weight: FontWeight.Semibold))
+			VerticalAlignment = VerticalAlignment.Center
 		};
 
 		iconBackground = new()
@@ -83,9 +81,16 @@ internal sealed class TopicCell : ItemView<GalleryTopic>
 	}
 
 
+	static ImageSource Icon(
+		string symbol) =>
+		ImageSource.Symbol(symbol, size: 19, weight: FontWeight.Semibold);
+
 	protected override void OnItemChanged(
 		GalleryTopic item)
 	{
+		icon.Source = item.FallbackSymbol is string fallback
+			? Icon(item.Symbol).Or(Icon(fallback))
+			: Icon(item.Symbol);
 		icon.Tint = item.Accent;
 		iconBackground.Background = item.Accent.WithAlpha(0.14);
 	}

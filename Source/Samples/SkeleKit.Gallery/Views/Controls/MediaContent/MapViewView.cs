@@ -233,7 +233,7 @@ internal sealed class MapView : ShowcaseView<MapViewModel>
 		{
 			Title = "Oracle Park",
 			Subtitle = "Baseball by the bay",
-			Icon = ImageSource.Symbol("baseball.fill"),
+			Icon = ImageSource.Symbol("baseball.fill").Or("sportscourt.fill"),
 			Tint = Colors.Red
 		},
 		new(new(37.8199, -122.4783))

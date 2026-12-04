@@ -26,8 +26,9 @@ internal sealed class GalleryCatalog : IGalleryCatalog
 		string symbol,
 		Color accent,
 		GalleryArea area,
-		Type destination) =>
-		new(title, summary, symbol, accent, area, destination);
+		Type destination,
+		string? fallbackSymbol = null) =>
+		new(title, summary, symbol, accent, area, destination, fallbackSymbol);
 
 	static int Rank(
 		GalleryTopic topic,
@@ -75,8 +76,8 @@ internal sealed class GalleryCatalog : IGalleryCatalog
 		[
 			Section(
 				"Actions & Selection",
-				Topic("Button", "Native button configurations, menus and commands.", "button.programmable", Colors.Pink, GalleryArea.Controls, typeof(ButtonViewModel)),
-				Topic("Picker", "Menu selection, custom labels and live items.", "dial.medium", Colors.Pink, GalleryArea.Controls, typeof(PickerViewModel)),
+				Topic("Button", "Native button configurations, menus and commands.", "button.programmable", Colors.Pink, GalleryArea.Controls, typeof(ButtonViewModel), "hand.tap"),
+				Topic("Picker", "Menu selection, custom labels and live items.", "dial.medium", Colors.Pink, GalleryArea.Controls, typeof(PickerViewModel), "dial.min"),
 				Topic("SegmentedControl", "Compact selection, binding and content density.", "rectangle.split.3x1", Colors.Pink, GalleryArea.Controls, typeof(SegmentedControlViewModel)),
 				Topic("DatePicker", "Dates, times, ranges and presentation styles.", "calendar", Colors.Pink, GalleryArea.Controls, typeof(DatePickerViewModel)),
 				Topic("ColorWell", "System color selection with alpha support.", "paintpalette.fill", Colors.Pink, GalleryArea.Controls, typeof(ColorWellViewModel))),
@@ -95,7 +96,7 @@ internal sealed class GalleryCatalog : IGalleryCatalog
 				Topic("Slider", "Continuous values, snapping and update behavior.", "slider.horizontal.3", Colors.Red, GalleryArea.Controls, typeof(SliderViewModel)),
 				Topic("Stepper", "Increment and decrement bounded values.", "plusminus", Colors.Red, GalleryArea.Controls, typeof(StepperViewModel)),
 				Topic("ProgressBar", "Determinate task progress and tinting.", "chart.bar.fill", Colors.Red, GalleryArea.Controls, typeof(ProgressBarViewModel)),
-				Topic("ActivityIndicator", "Indeterminate work and visibility states.", "progress.indicator", Colors.Red, GalleryArea.Controls, typeof(ActivityIndicatorViewModel)),
+				Topic("ActivityIndicator", "Indeterminate work and visibility states.", "progress.indicator", Colors.Red, GalleryArea.Controls, typeof(ActivityIndicatorViewModel), "hourglass"),
 				Topic("PageControl", "Page position, direction and interaction.", "ellipsis", Colors.Red, GalleryArea.Controls, typeof(PageControlViewModel)),
 				Topic("Divider", "Native-scale separators and semantic colors.", "minus", Colors.Red, GalleryArea.Controls, typeof(DividerViewModel))),
 
@@ -114,13 +115,13 @@ internal sealed class GalleryCatalog : IGalleryCatalog
 				Topic("View", "Layout, visibility, transforms and interaction shared by every element.", "square.dashed", Colors.Indigo, GalleryArea.Framework, typeof(ViewViewModel)),
 				Topic("ContentView", "Page composition and lifecycle.", "rectangle.portrait", Colors.Indigo, GalleryArea.Framework, typeof(ContentViewViewModel)),
 				Topic("Panels", "Child collections, padding and binding inheritance.", "square.stack.3d.up.fill", Colors.Indigo, GalleryArea.Framework, typeof(PanelsViewModel)),
-				Topic("Binding", "Compiled one-way, two-way and list bindings.", "arrow.trianglehead.2.clockwise.rotate.90", Colors.Indigo, GalleryArea.Framework, typeof(BindingViewModel))),
+				Topic("Binding", "Compiled one-way, two-way and list bindings.", "arrow.trianglehead.2.clockwise.rotate.90", Colors.Indigo, GalleryArea.Framework, typeof(BindingViewModel), "arrow.triangle.2.circlepath")),
 
 			Section(
 				"Layout",
 				Topic("Border", "Corner radius, stroke width and wrapped content.", "square", Colors.Blue, GalleryArea.Framework, typeof(BorderViewModel)),
 				Topic("Grid", "Rows, columns, track sizing and spans.", "grid", Colors.Blue, GalleryArea.Framework, typeof(GridViewModel)),
-				Topic("Overlay", "Layered children aligned in one shared space.", "square.3.layers.3d", Colors.Blue, GalleryArea.Framework, typeof(OverlayViewModel)),
+				Topic("Overlay", "Layered children aligned in one shared space.", "square.3.layers.3d", Colors.Blue, GalleryArea.Framework, typeof(OverlayViewModel), "square.3.stack.3d"),
 				Topic("ScrollView", "Vertical content, live offsets and horizontal paging.", "scroll", Colors.Blue, GalleryArea.Framework, typeof(ScrollViewViewModel)),
 				Topic("StackPanel", "Horizontal and vertical linear layout.", "rectangle.stack", Colors.Blue, GalleryArea.Framework, typeof(StackPanelViewModel))),
 
@@ -137,7 +138,7 @@ internal sealed class GalleryCatalog : IGalleryCatalog
 				"Styling & Motion",
 				Topic("Colors & Brushes", "Semantic colors, gradients and interpolation.", "paintbrush.fill", Colors.Cyan, GalleryArea.Framework, typeof(ColorsBrushesViewModel)),
 				Topic("Surfaces & Shadows", "Solid, gradient and material surfaces with clipping and depth.", "circle.lefthalf.filled", Colors.Cyan, GalleryArea.Framework, typeof(MaterialsShadowsViewModel)),
-				Topic("Styles & Themes", "Reusable setters, inheritance and implicit application themes.", "swatchpalette.fill", Colors.Cyan, GalleryArea.Framework, typeof(StylesThemesViewModel)),
+				Topic("Styles & Themes", "Reusable setters, inheritance and implicit application themes.", "swatchpalette.fill", Colors.Cyan, GalleryArea.Framework, typeof(StylesThemesViewModel), "paintpalette.fill"),
 				Topic("Animation", "Curves, springs, layout transitions and interactive animators.", "waveform.path", Colors.Cyan, GalleryArea.Framework, typeof(AnimationViewModel)))
 		];
 
@@ -155,12 +156,12 @@ internal sealed class GalleryCatalog : IGalleryCatalog
 				"Presentation",
 				Topic("Dialogs", "Alerts, confirmations, prompts and selections.", "exclamationmark.bubble.fill", Colors.Mint, GalleryArea.Platform, typeof(DialogsViewModel)),
 				Topic("Sharing", "Text, links and images through the share sheet.", "square.and.arrow.up", Colors.Mint, GalleryArea.Platform, typeof(SharingViewModel)),
-				Topic("System Picking", "Photos and files with limits, filters and cancellation.", "photo.badge.plus", Colors.Mint, GalleryArea.Platform, typeof(SystemPickingViewModel))),
+				Topic("System Picking", "Photos and files with limits, filters and cancellation.", "photo.badge.plus", Colors.Mint, GalleryArea.Platform, typeof(SystemPickingViewModel), "photo.on.rectangle")),
 
 			Section(
 				"Device",
 				Topic("Haptics", "Impact, selection, notification and custom patterns.", "waveform", Colors.Teal, GalleryArea.Platform, typeof(HapticsViewModel)),
-				Topic("Accessibility", "VoiceOver semantics, dynamic values, grouping and input focus.", "accessibility", Colors.Teal, GalleryArea.Platform, typeof(AccessibilityViewModel)))
+				Topic("Accessibility", "VoiceOver semantics, dynamic values, grouping and input focus.", "accessibility", Colors.Teal, GalleryArea.Platform, typeof(AccessibilityViewModel), "figure.stand"))
 		];
 
 		topics =

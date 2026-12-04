@@ -103,7 +103,7 @@ internal sealed class PageChromeView : ShowcaseView<PageChromeViewModel>
 
 		Button open = ActionButton(
 			"Open configured page",
-			"rectangle.portrait.and.arrow.forward");
+			ImageSource.Symbol("rectangle.portrait.and.arrow.forward").Or("rectangle.portrait.and.arrow.right"));
 		open.Command = Command.From(() => _ = Navigator.PushViewAsync(new PageChromeDemo(viewModel.Configuration)));
 
 		AddShowcase(
