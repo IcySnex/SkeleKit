@@ -16,11 +16,21 @@ public abstract class Control : View
 	}
 
 
+	// controls without a natural extent (sliders, progress bars) echo an open proposal back;
+	// laying them out that wide makes UIKit compute NaN positions, so they get no extent of their own
+	static double NaturalExtent(
+		nfloat fit,
+		double available) =>
+		!double.IsFinite(available) && (!nfloat.IsFinite(fit) || fit >= nfloat.MaxValue)
+			? 0
+			: fit;
+
+
 	/// <inheritdoc/>
 	protected override Size MeasureOverride(
 		Size availableSize)
 	{
 		CGSize fit = Native.SizeThatFits(ClampToFinite(availableSize));
-		return new(fit.Width, fit.Height);
+		return new(NaturalExtent(fit.Width, availableSize.Width), NaturalExtent(fit.Height, availableSize.Height));
 	}
 }
