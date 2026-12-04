@@ -271,6 +271,9 @@ internal sealed class PageHost : UIViewController
 
 	internal double MaximumDetentValue { get; set; }
 
+	// before iOS 16 the root page keeps the sheet's detents to rebuild them when the content changes
+	internal IReadOnlyList<Detent>? SheetDetents { get; set; }
+
 	internal static void SetPendingDetentPage(
 		UINavigationController stack,
 		PageHost? page)
@@ -317,12 +320,16 @@ internal sealed class PageHost : UIViewController
 		{
 			contentDetentPending = false;
 
-			// content detents are only attached from iOS 16, where custom detents exist
-			if (!OperatingSystem.IsIOSVersionAtLeast(16)
-				|| NavigationController is not UINavigationController stack
+			if (NavigationController is not UINavigationController stack
 				|| DeferredContentDetents.TryGetValue(stack, out _)
 				|| stack.SheetPresentationController is not UISheetPresentationController sheet)
 				return;
+
+			if (!OperatingSystem.IsIOSVersionAtLeast(16))
+			{
+				Navigator.RefreshSystemDetents(stack, sheet);
+				return;
+			}
 
 			if (UIAccessibility.IsReduceMotionEnabled)
 				sheet.InvalidateDetents();

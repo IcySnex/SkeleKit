@@ -298,13 +298,90 @@ internal sealed class Navigator(
 		sheet.PrefersGrabberVisible = detents.Count > 1;
 	}
 
-	// custom detents arrived in iOS 16; earlier versions round each one to the closer system detent
+	// custom detents arrived in iOS 16. Earlier versions build fixed-height detents through UIKit's private
+	// factory and rebuild them whenever the content changes, or round to the closer system detent without it.
 	static void ApplySystemDetents(
 		UISheetPresentationController sheet,
 		IReadOnlyList<Detent> detents,
 		PageHost? host)
 	{
-		UISheetPresentationControllerDetentIdentifier[] identifiers = [.. detents.Select(detent => SystemDetent(detent, host))];
+		if (!LegacyDetents.SupportsHeights)
+		{
+			RoundToSystemDetents(sheet, detents, host);
+			return;
+		}
+
+		if (host is not null && detents.Any(detent => detent.Kind == DetentKind.Content))
+		{
+			host.AttachContentDetent();
+			host.SheetDetents = detents;
+		}
+
+		sheet.Detents = SystemHeightDetents(detents, host);
+
+		if (Identifier(detents[0]) is UISheetPresentationControllerDetentIdentifier identifier)
+			sheet.SelectedDetentIdentifier = identifier;
+
+		sheet.PrefersGrabberVisible = detents.Count > 1;
+	}
+
+	internal static void RefreshSystemDetents(
+		UINavigationController stack,
+		UISheetPresentationController sheet)
+	{
+		if (stack.ViewControllers is not [PageHost anchor, ..] || anchor.SheetDetents is not IReadOnlyList<Detent> detents)
+			return;
+
+		UISheetPresentationControllerDetent[] updated = SystemHeightDetents(detents, anchor);
+
+		if (UIAccessibility.IsReduceMotionEnabled)
+			sheet.Detents = updated;
+		else
+			sheet.AnimateChanges(() => sheet.Detents = updated);
+	}
+
+	static UISheetPresentationControllerDetent[] SystemHeightDetents(
+		IReadOnlyList<Detent> detents,
+		PageHost? anchor)
+	{
+		double maximum = SheetMaximum();
+
+		return
+		[
+			.. detents.Select(detent => detent.Kind switch
+			{
+				DetentKind.Medium => UISheetPresentationControllerDetent.CreateMediumDetent(),
+				DetentKind.Large => UISheetPresentationControllerDetent.CreateLargeDetent(),
+				DetentKind.Content when anchor is null => UISheetPresentationControllerDetent.CreateLargeDetent(),
+				DetentKind.Content => LegacyDetents.Height(
+					CustomIdentifier(detent),
+					detent.Resolve(maximum, MeasureSheetContent(anchor, maximum))),
+				_ => LegacyDetents.Height(CustomIdentifier(detent), detent.Resolve(maximum))
+			})
+		];
+	}
+
+	static void RoundToSystemDetents(
+		UISheetPresentationController sheet,
+		IReadOnlyList<Detent> detents,
+		PageHost? host)
+	{
+		double maximum = SheetMaximum();
+
+		// the medium detent rests at about half the available height
+		UISheetPresentationControllerDetentIdentifier[] identifiers =
+		[
+			.. detents.Select(detent => detent.Kind switch
+			{
+				DetentKind.Medium => 0,
+				DetentKind.Large => maximum,
+				DetentKind.Content when host is not null => MeasureSheetContent(host, maximum),
+				DetentKind.Content => maximum,
+				_ => detent.Resolve(maximum)
+			} <= maximum / 2
+				? UISheetPresentationControllerDetentIdentifier.Medium
+				: UISheetPresentationControllerDetentIdentifier.Large)
+		];
 		UISheetPresentationControllerDetentIdentifier[] distinct = [.. identifiers.Distinct().OrderBy(identifier => identifier is UISheetPresentationControllerDetentIdentifier.Large)];
 
 		sheet.Detents =
@@ -317,41 +394,33 @@ internal sealed class Navigator(
 		sheet.PrefersGrabberVisible = distinct.Length > 1;
 	}
 
-	static UISheetPresentationControllerDetentIdentifier SystemDetent(
-		Detent detent,
-		PageHost? host)
+	// the large detent leaves the top safe area and a small gap above the sheet
+	static double SheetMaximum()
 	{
-		CGRect screen = UIScreen.MainScreen.Bounds;
-		double height = detent.Kind switch
-		{
-			DetentKind.Medium => 0,
-			DetentKind.Large => screen.Height,
-			DetentKind.Content when host is not null => MeasureUnpresented(host, screen),
-			DetentKind.Content => screen.Height,
-			_ => detent.Resolve(screen.Height)
-		};
-
-		// the medium detent rests at about half the screen
-		return height <= screen.Height / 2
-			? UISheetPresentationControllerDetentIdentifier.Medium
-			: UISheetPresentationControllerDetentIdentifier.Large;
-	}
-
-	static double MeasureUnpresented(
-		PageHost host,
-		CGRect screen)
-	{
-		UIView view = host.View!;
-		view.Frame = screen;
-		view.LayoutIfNeeded();
-
-		double bottomInset = UIApplication.SharedApplication.ConnectedScenes
+		UIWindow? window = UIApplication.SharedApplication.ConnectedScenes
 			.OfType<UIWindowScene>()
 			.SelectMany(scene => scene.Windows)
-			.FirstOrDefault(window => window.IsKeyWindow)?
-			.SafeAreaInsets.Bottom ?? 0;
+			.FirstOrDefault(window => window.IsKeyWindow);
 
-		return host.MeasureContent(screen.Height) + bottomInset;
+		return window is null
+			? UIScreen.MainScreen.Bounds.Height
+			: window.Bounds.Height - window.SafeAreaInsets.Top - window.SafeAreaInsets.Bottom - 10;
+	}
+
+	static double MeasureSheetContent(
+		PageHost anchor,
+		double maximum)
+	{
+		PageHost page = anchor.ContentPage();
+
+		// a sheet that isn't presented yet hasn't laid out its page
+		if (page.View is UIView view && view.Bounds.Width <= 0)
+		{
+			view.Frame = UIScreen.MainScreen.Bounds;
+			view.LayoutIfNeeded();
+		}
+
+		return page.MeasureContent(maximum, anchor);
 	}
 
 	[SupportedOSPlatform("ios16.0")]
