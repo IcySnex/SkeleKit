@@ -375,7 +375,7 @@ public abstract partial class View
 		if (materialView is null)
 			return;
 
-		if (glass)
+		if (glass && OperatingSystem.IsIOSVersionAtLeast(26))
 		{
 			materialView.Layer.CornerRadius = 0;
 			materialView.CornerConfiguration = UICornerConfiguration.CreateUniformCorners(UICornerRadius.CreateFixed(radius));
