@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using System.Runtime.Versioning;
 using Symbols;
 
 namespace SkeleKit;
@@ -90,6 +91,9 @@ public class Image : Control
 	/// <summary>
 	/// An ambient effect the symbol performs continuously while set.
 	/// </summary>
+	/// <remarks>
+	/// Symbol effects need iOS 18; earlier versions show the symbol without animation.
+	/// </remarks>
 	public Bindable<SymbolEffect> SymbolEffect
 	{
 		get => symbolEffect;
@@ -116,6 +120,9 @@ public class Image : Control
 
 	void ApplySymbolEffect()
 	{
+		if (!OperatingSystem.IsIOSVersionAtLeast(18))
+			return;
+
 		Ui.RemoveAllSymbolEffects();
 
 		if (symbolEffect is SkeleKit.SymbolEffect.None)
@@ -181,6 +188,7 @@ public class Image : Control
 			_ => source.ResolveLocal()
 		};
 
+	[SupportedOSPlatform("ios18.0")]
 	static NSSymbolEffect Effect(
 		SymbolEffect effect) =>
 		effect switch
@@ -262,10 +270,13 @@ public class Image : Control
 	/// Plays a symbol effect once, on top of any ambient <see cref="SymbolEffect"/>.
 	/// </summary>
 	/// <param name="effect">The effect to perform.</param>
+	/// <remarks>
+	/// Symbol effects need iOS 18; earlier versions ignore this call.
+	/// </remarks>
 	public void PlaySymbolEffect(
 		SymbolEffect effect)
 	{
-		if (!IsRealized || effect is SkeleKit.SymbolEffect.None)
+		if (!OperatingSystem.IsIOSVersionAtLeast(18) || !IsRealized || effect is SkeleKit.SymbolEffect.None)
 			return;
 
 		Ui.AddSymbolEffect(

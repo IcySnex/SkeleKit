@@ -28,7 +28,8 @@ public sealed partial record ImageSource
 		UIImage? Bundle() => UIImage.FromBundle(value);
 		UIImage? Symbol()
 		{
-			if (!double.IsNaN(symbolValue))
+			// variable symbol values need iOS 16; earlier versions draw every layer
+			if (!double.IsNaN(symbolValue) && OperatingSystem.IsIOSVersionAtLeast(16))
 			{
 				return UIImage.GetSystemImage(
 					value,
