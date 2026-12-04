@@ -215,12 +215,7 @@ public partial class SkeleApplication
 
 
 	static UIViewController? Root() =>
-		UIApplication.SharedApplication
-			.ConnectedScenes
-			.OfType<UIWindowScene>()
-			.SelectMany(scene => scene.Windows)
-			.FirstOrDefault(window => window.IsKeyWindow)?
-			.RootViewController;
+		KeyWindow.Current?.RootViewController;
 
 	static UINavigationController? StackFor(
 		UIViewController? controller) =>

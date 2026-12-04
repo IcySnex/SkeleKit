@@ -38,12 +38,7 @@ internal sealed class Navigator(
 
 
 	static UIViewController? Root() =>
-		UIApplication.SharedApplication
-			.ConnectedScenes
-			.OfType<UIWindowScene>()
-			.SelectMany(scene => scene.Windows)
-			.FirstOrDefault(window => window.IsKeyWindow)?
-			.RootViewController;
+		KeyWindow.Current?.RootViewController;
 
 	static UIViewController? Top()
 	{
@@ -397,10 +392,7 @@ internal sealed class Navigator(
 	// the large detent leaves the top safe area and a small gap above the sheet
 	static double SheetMaximum()
 	{
-		UIWindow? window = UIApplication.SharedApplication.ConnectedScenes
-			.OfType<UIWindowScene>()
-			.SelectMany(scene => scene.Windows)
-			.FirstOrDefault(window => window.IsKeyWindow);
+		UIWindow? window = KeyWindow.Current;
 
 		return window is null
 			? UIScreen.MainScreen.Bounds.Height

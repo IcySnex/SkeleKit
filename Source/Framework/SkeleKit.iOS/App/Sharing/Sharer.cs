@@ -48,12 +48,7 @@ internal sealed class Sharer(
 
 	static UIViewController? Top()
 	{
-		UIViewController? controller = UIApplication.SharedApplication
-			.ConnectedScenes
-			.OfType<UIWindowScene>()
-			.SelectMany(scene => scene.Windows)
-			.FirstOrDefault(window => window.IsKeyWindow)?
-			.RootViewController;
+		UIViewController? controller = KeyWindow.Current?.RootViewController;
 
 		while (controller?.PresentedViewController is UIViewController presented)
 			controller = presented;

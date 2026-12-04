@@ -897,12 +897,7 @@ public abstract partial class View
 	/// </summary>
 	/// <remarks>Layout properties such as Width or Margin reach the native frame on the next layout pass, after an animation block closes. Calling this method inside the animation keeps them from snapping; <see cref="Animate(Animation, Action, Action{bool}, bool)"/> does this automatically unless layout is disabled.</remarks>
 	public static void LayoutNow() =>
-		UIApplication.SharedApplication
-			.ConnectedScenes
-			.OfType<UIWindowScene>()
-			.SelectMany(scene => scene.Windows)
-			.FirstOrDefault(window => window.IsKeyWindow)?
-			.LayoutIfNeeded();
+		KeyWindow.Current?.LayoutIfNeeded();
 
 	/// <summary>
 	/// Adds a native gesture recognizer without forcing the view to realize.

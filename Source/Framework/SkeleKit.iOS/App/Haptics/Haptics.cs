@@ -12,13 +12,6 @@ internal sealed class Haptics(
 
 	CHHapticEngine? engine;
 
-	static UIWindow? Anchor() =>
-		UIApplication.SharedApplication
-			.ConnectedScenes
-			.OfType<UIWindowScene>()
-			.SelectMany(scene => scene.Windows)
-			.FirstOrDefault(window => window.IsKeyWindow);
-
 	CHHapticEngine? SharedEngine()
 	{
 		if (!CHHapticEngine.GetHardwareCapabilities().SupportsHaptics)
@@ -53,7 +46,7 @@ internal sealed class Haptics(
 	public void Impact(
 		HapticStyle style = HapticStyle.Medium)
 	{
-		if (Anchor() is not UIWindow anchor)
+		if (KeyWindow.Current is not UIWindow anchor)
 		{
 			logger.LogWarning("Failed to impact because the anchor is not a UIWindow.");
 			return;
@@ -79,7 +72,7 @@ internal sealed class Haptics(
 
 	public void Selection()
 	{
-		if (Anchor() is not UIWindow anchor)
+		if (KeyWindow.Current is not UIWindow anchor)
 		{
 			logger.LogWarning("Failed to selection because the anchor is not a UIWindow.");
 			return;
@@ -96,7 +89,7 @@ internal sealed class Haptics(
 	public void Notify(
 		HapticsNotification notification)
 	{
-		if (Anchor() is not UIWindow anchor)
+		if (KeyWindow.Current is not UIWindow anchor)
 		{
 			logger.LogWarning("Failed to notify because the anchor is not a UIWindow.");
 			return;
