@@ -177,14 +177,34 @@ public class Picker<TItem> : Control
 		configuration.Title = selected is TItem current ? ItemTitle(current) : placeholder;
 		configuration.TitleLineBreakMode = UILineBreakMode.TailTruncation;
 		NativeButtonConfiguration.ApplyLayout(configuration, size, padding);
-		configuration.Indicator = showsIndicator
-			? UIButtonConfigurationIndicator.Popup
-			: UIButtonConfigurationIndicator.None;
+		ApplyIndicator(configuration);
 
 		Ui.Configuration = configuration;
 		Ui.InvalidateIntrinsicContentSize();
 		Ui.SetNeedsLayout();
 		InvalidateMeasure();
+	}
+
+	void ApplyIndicator(
+		UIButtonConfiguration configuration)
+	{
+		if (OperatingSystem.IsIOSVersionAtLeast(16))
+		{
+			configuration.Indicator = showsIndicator
+				? UIButtonConfigurationIndicator.Popup
+				: UIButtonConfigurationIndicator.None;
+			return;
+		}
+
+		if (!showsIndicator)
+			return;
+
+		// the popup indicator arrived in iOS 16; earlier versions draw the same chevrons as a trailing image
+		configuration.Image = UIImage.GetSystemImage(
+			"chevron.up.chevron.down",
+			UIImageSymbolConfiguration.Create(UIFontTextStyle.Footnote, UIImageSymbolScale.Small));
+		configuration.ImagePlacement = NSDirectionalRectEdge.Trailing;
+		configuration.ImagePadding = 4;
 	}
 
 	void OnSelected(
