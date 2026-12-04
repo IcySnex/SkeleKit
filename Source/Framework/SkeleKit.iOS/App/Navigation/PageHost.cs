@@ -1649,11 +1649,17 @@ internal sealed class PageHost : UIViewController
 			if (page.HidesSearchScopesWhenEmpty)
 			{
 				search.SearchBar.ShowsScopeBar = !string.IsNullOrEmpty(page.SearchText.Value);
-				search.ScopeBarActivation = UISearchControllerScopeBarActivation.Manual;
+
+				if (OperatingSystem.IsIOSVersionAtLeast(16))
+					search.ScopeBarActivation = UISearchControllerScopeBarActivation.Manual;
+				else
+					search.AutomaticallyShowsScopeBar = false;
 			}
 		}
 
-		NavigationItem.PreferredSearchBarPlacement = UINavigationItemSearchBarPlacement.Stacked;
+		// iOS 15 has no placement choice and always stacks the bar below the title
+		if (OperatingSystem.IsIOSVersionAtLeast(16))
+			NavigationItem.PreferredSearchBarPlacement = UINavigationItemSearchBarPlacement.Stacked;
 
 		if (OperatingSystem.IsIOSVersionAtLeast(26))
 		{
@@ -1662,7 +1668,9 @@ internal sealed class PageHost : UIViewController
 		}
 
 		NavigationItem.SearchController = search;
-		NavigationItem.PreferredSearchBarPlacement = UINavigationItemSearchBarPlacement.Stacked;
+
+		if (OperatingSystem.IsIOSVersionAtLeast(16))
+			NavigationItem.PreferredSearchBarPlacement = UINavigationItemSearchBarPlacement.Stacked;
 		NavigationItem.HidesSearchBarWhenScrolling = page.HidesSearchBarWhenScrolling;
 
 		DefinesPresentationContext = true;
