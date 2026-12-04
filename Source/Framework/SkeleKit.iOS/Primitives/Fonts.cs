@@ -65,8 +65,23 @@ internal static class Fonts
 		double size = FontSpec.ConstrainSize((double)font.PointSize, min, max);
 
 		return Math.Abs((double)font.PointSize - size) > 0.001
-			? font.WithSize((nfloat)size)
+			? font.WithSize((nfloat)size) ?? font
 			: font;
+	}
+
+	// UIKit always returns system fonts; the binding only types them as nullable
+	static UIFont SystemFont(
+		nfloat size,
+		FontWeight weight,
+		FontDesign design)
+	{
+		UIFont font = UIFont.SystemFontOfSize(size, Weight(weight))!;
+
+		return design is not FontDesign.Default
+			&& font.FontDescriptor.CreateWithDesign(Design(design)) is UIFontDescriptor designed
+			&& UIFont.FromDescriptor(designed, size) is UIFont withDesign
+				? withDesign
+				: font;
 	}
 
 
@@ -82,13 +97,7 @@ internal static class Fonts
 		double min = double.NaN,
 		double max = double.NaN)
 	{
-		UIFont font = UIFont.SystemFontOfSize((nfloat)size, Weight(weight));
-
-		if (design is not FontDesign.Default
-			&& font.FontDescriptor.CreateWithDesign(Design(design)) is UIFontDescriptor descriptor)
-			font = UIFont.FromDescriptor(descriptor, (nfloat)size);
-
-		return Scale(UIFontMetrics.DefaultMetrics, font, min, max);
+		return Scale(UIFontMetrics.DefaultMetrics, SystemFont((nfloat)size, weight, design), min, max);
 	}
 
 	public static UIFont Preferred(
@@ -104,18 +113,12 @@ internal static class Fonts
 			&& design is FontDesign.Default
 			&& double.IsNaN(min)
 			&& double.IsNaN(max))
-			return UIFont.GetPreferredFontForTextStyle(native);
+			return UIFont.GetPreferredFontForTextStyle(native)!;
 
 		UIFontDescriptor descriptor = UIFontDescriptor.GetPreferredDescriptorForTextStyle(
 			native,
 			UITraitCollection.Create(UIContentSizeCategory.Large));
 
-		UIFont font = UIFont.SystemFontOfSize(descriptor.PointSize, Weight(weight));
-
-		if (design is not FontDesign.Default
-			&& font.FontDescriptor.CreateWithDesign(Design(design)) is UIFontDescriptor designed)
-			font = UIFont.FromDescriptor(designed, descriptor.PointSize);
-
-		return Scale(UIFontMetrics.GetMetrics(native.GetConstant()!), font, min, max);
+		return Scale(UIFontMetrics.GetMetrics(native.GetConstant()!), SystemFont(descriptor.PointSize, weight, design), min, max);
 	}
 }

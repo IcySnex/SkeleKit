@@ -1528,7 +1528,7 @@ internal sealed class PageHost : UIViewController
 		ObserveToolbar(page);
 
 		// bar changes animate once the page is on screen; the first apply appears with the page
-		bool animated = IsViewLoaded && View.Window is not null;
+		bool animated = IsViewLoaded && View?.Window is not null;
 
 		List<List<UIBarButtonItem>> leadingGroups = [];
 		List<UIBarButtonItem> trailing = [];
