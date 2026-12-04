@@ -1924,7 +1924,20 @@ internal sealed class PageHost : UIViewController
 			FirstResponder(View!) is not UIView focused || !IsWithin(focused, touch.View);
 		View!.AddGestureRecognizer(dismissKeyboard);
 
-		themeChange = RegisterForTraitChanges([typeof(UITraitUserInterfaceStyle)], (_, _) => ApplyThemeChange());
+		if (OperatingSystem.IsIOSVersionAtLeast(17))
+			themeChange = RegisterForTraitChanges([typeof(UITraitUserInterfaceStyle)], (_, _) => ApplyThemeChange());
+	}
+
+	[ObsoletedOSPlatform("ios17.0")]
+	public override void TraitCollectionDidChange(
+		UITraitCollection? previousTraitCollection)
+	{
+		base.TraitCollectionDidChange(previousTraitCollection);
+
+		// trait registration only exists from iOS 17; earlier versions report appearance changes here
+		if (!OperatingSystem.IsIOSVersionAtLeast(17)
+			&& previousTraitCollection?.UserInterfaceStyle != TraitCollection.UserInterfaceStyle)
+			ApplyThemeChange();
 	}
 
 	public override void ViewWillAppear(

@@ -479,10 +479,10 @@ public class TextField : Control
 			BorderStyle = UITextBorderStyle.RoundedRect,
 			AdjustsFontForContentSizeCategory = true
 		};
-		field.RegisterForTraitChanges([typeof(UITraitPreferredContentSizeCategory)], (_, _) =>
+		field.ObserveContentSize(this, static owner =>
 		{
-			if (!double.IsNaN(minFontSize))
-				ApplyFont();
+			if (!double.IsNaN(owner.minFontSize))
+				owner.ApplyFont();
 		});
 
 		field.EditingChanged += (_, _) => OnEdited();

@@ -24,7 +24,10 @@ public class Divider : View
 	private protected override UIView CreateNative()
 	{
 		UIView view = new();
-		view.RegisterForTraitChanges([typeof(UITraitDisplayScale)], (_, _) => InvalidateMeasure());
+
+		// the hairline follows the screen scale; before iOS 17 it is only read on the next measure
+		if (OperatingSystem.IsIOSVersionAtLeast(17))
+			view.RegisterForTraitChanges([typeof(UITraitDisplayScale)], (_, _) => InvalidateMeasure());
 
 		return view;
 	}

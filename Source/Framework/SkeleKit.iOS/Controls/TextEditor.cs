@@ -236,10 +236,10 @@ public class TextEditor : Control
 			Editable = true,
 			AdjustsFontForContentSizeCategory = true
 		};
-		view.RegisterForTraitChanges([typeof(UITraitPreferredContentSizeCategory)], (_, _) =>
+		view.ObserveContentSize(this, static owner =>
 		{
-			if (!double.IsNaN(minFontSize))
-				ApplyFont();
+			if (!double.IsNaN(owner.minFontSize))
+				owner.ApplyFont();
 		});
 
 		view.Changed += (_, _) => OnChanged();

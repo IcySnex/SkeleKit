@@ -454,10 +454,10 @@ public class Label : Control
 			AdjustsFontForContentSizeCategory = true
 		};
 
-		label.RegisterForTraitChanges([typeof(UITraitPreferredContentSizeCategory)], (_, _) =>
+		label.ObserveContentSize(this, static owner =>
 		{
-			if (HasMinimumFontSize())
-				ApplyFont();
+			if (owner.HasMinimumFontSize())
+				owner.ApplyFont();
 		});
 
 		return label;

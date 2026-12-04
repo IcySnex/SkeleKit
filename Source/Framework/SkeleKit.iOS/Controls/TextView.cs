@@ -403,10 +403,10 @@ public class TextView : Control
 		};
 
 		view.TextContainer.LineFragmentPadding = 0;
-		view.RegisterForTraitChanges([typeof(UITraitPreferredContentSizeCategory)], (_, _) =>
+		view.ObserveContentSize(this, static owner =>
 		{
-			if (HasMinimumFontSize())
-				ApplyText();
+			if (owner.HasMinimumFontSize())
+				owner.ApplyText();
 		});
 
 		peer = new(this);

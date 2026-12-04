@@ -1,4 +1,5 @@
 using ObjCRuntime;
+using System.Runtime.Versioning;
 
 namespace SkeleKit;
 
@@ -39,13 +40,26 @@ internal sealed class AccessoryHost : UIView
 
 		AddSubview(content.Realize());
 
-		RegisterForTraitChanges([typeof(UITraitUserInterfaceStyle)], (_, _) => this.content?.ReapplyVisuals());
+		if (OperatingSystem.IsIOSVersionAtLeast(17))
+			RegisterForTraitChanges([typeof(UITraitUserInterfaceStyle)], (_, _) => this.content?.ReapplyVisuals());
 	}
 
 	public AccessoryHost(
 		NativeHandle handle) : base(handle)
 	{ }
 
+
+	[ObsoletedOSPlatform("ios17.0")]
+	public override void TraitCollectionDidChange(
+		UITraitCollection? previousTraitCollection)
+	{
+		base.TraitCollectionDidChange(previousTraitCollection);
+
+		// trait registration only exists from iOS 17; earlier versions report appearance changes here
+		if (!OperatingSystem.IsIOSVersionAtLeast(17)
+			&& previousTraitCollection?.UserInterfaceStyle != TraitCollection.UserInterfaceStyle)
+			content?.ReapplyVisuals();
+	}
 
 	public override CGSize IntrinsicContentSize
 	{
