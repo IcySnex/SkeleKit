@@ -207,28 +207,7 @@ public class Button : Control
 		if (Menu.Count == 0)
 			return;
 
-		UIAction[] actions = new UIAction[Menu.Count];
-
-		for (int index = 0; index < Menu.Count; index++)
-		{
-			MenuAction entry = Menu[index];
-
-			actions[index] = UIAction.Create(
-				entry.Text,
-				entry.Icon?.ResolveLocal(),
-				null,
-				_ =>
-				{
-					if (entry.Command is ICommand entryCommand && entryCommand.CanExecute(entry.CommandParameter))
-						entryCommand.Execute(entry.CommandParameter);
-				});
-			actions[index].Subtitle = entry.Subtitle;
-
-			if (entry.IsDestructive)
-				actions[index].Attributes = UIMenuElementAttributes.Destructive;
-		}
-
-		Ui.Menu = UIMenu.Create(actions);
+		Ui.Menu = UIMenu.Create(Menu.ToNative());
 		Ui.ShowsMenuAsPrimaryAction = true;
 	}
 

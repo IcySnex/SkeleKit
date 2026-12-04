@@ -852,22 +852,7 @@ public abstract partial class View
 			null,
 			_ =>
 			{
-				contextMenuActions = new UIAction[ContextMenu.Count];
-
-				for (int index = 0; index < ContextMenu.Count; index++)
-				{
-					MenuAction entry = ContextMenu[index];
-
-					contextMenuActions[index] = UIAction.Create(
-						entry.Text,
-						entry.Icon?.ResolveLocal(),
-						null,
-						_ => Run(entry.Command, entry.CommandParameter));
-					contextMenuActions[index].Subtitle = entry.Subtitle;
-
-					if (entry.IsDestructive)
-						contextMenuActions[index].Attributes = UIMenuElementAttributes.Destructive;
-				}
+				contextMenuActions = ContextMenu.ToNative();
 
 				return UIMenu.Create(contextMenuActions);
 			});

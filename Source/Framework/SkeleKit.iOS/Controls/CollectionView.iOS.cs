@@ -739,32 +739,7 @@ public partial class CollectionView<TItem, TSection> : ISystemInsetScroll
 		return UIContextMenuConfiguration.Create(
 			indexPath,
 			preview,
-			_ =>
-			{
-				UIAction[] entries = new UIAction[ItemContextMenu.Count];
-
-				for (int index = 0; index < ItemContextMenu.Count; index++)
-				{
-					MenuAction entry = ItemContextMenu[index];
-					object parameter = entry.CommandParameter ?? item;
-
-					entries[index] = UIAction.Create(
-						entry.Text,
-						entry.Icon?.ResolveLocal(),
-						null,
-						_ =>
-						{
-							if (entry.Command is ICommand command && command.CanExecute(parameter))
-								command.Execute(parameter);
-						});
-					entries[index].Subtitle = entry.Subtitle;
-
-					if (entry.IsDestructive)
-						entries[index].Attributes = UIMenuElementAttributes.Destructive;
-				}
-
-				return UIMenu.Create(entries);
-			});
+			_ => UIMenu.Create([.. ItemContextMenu.Select(entry => entry.ToNative(entry.CommandParameter ?? item))]));
 	}
 
 	internal void CommitPreview()

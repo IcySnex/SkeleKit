@@ -1081,26 +1081,7 @@ internal sealed class PageHost : UIViewController
 	UIMenu BuildMenu(
 		ToolbarMenu item)
 	{
-		UIAction[] entries = new UIAction[item.ActionsValue.Count];
-
-		for (int index = 0; index < item.ActionsValue.Count; index++)
-		{
-			MenuAction entry = item.ActionsValue[index];
-
-			entries[index] = UIAction.Create(
-				entry.Text,
-				entry.Icon?.ResolveLocal(),
-				null,
-				_ =>
-				{
-					if (entry.Command is ICommand entryCommand && entryCommand.CanExecute(entry.CommandParameter))
-						entryCommand.Execute(entry.CommandParameter);
-				});
-			entries[index].Subtitle = entry.Subtitle;
-
-			if (entry.IsDestructive)
-				entries[index].Attributes = UIMenuElementAttributes.Destructive;
-		}
+		UIAction[] entries = item.ActionsValue.ToNative();
 
 		menuActions.AddRange(entries);
 
