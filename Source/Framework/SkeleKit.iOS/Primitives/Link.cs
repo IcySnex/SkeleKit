@@ -33,5 +33,8 @@ public sealed class Link : Span
 	/// <summary>
 	/// Entries shown in the link's long-press peek menu, or empty for a plain tappable link.
 	/// </summary>
+	/// <remarks>
+	/// Link menus need iOS 17; earlier versions only support taps.
+	/// </remarks>
 	public IList<MenuAction> ContextMenu { get; } = [];
 }

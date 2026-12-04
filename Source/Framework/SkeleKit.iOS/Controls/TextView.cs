@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.Windows.Input;
 using ObjCRuntime;
+using System.Runtime.Versioning;
 using static SkeleKit.TextAlignment;
 
 namespace SkeleKit;
@@ -26,17 +27,38 @@ public class TextView : Control
 		{ }
 
 
+		[SupportedOSPlatform("ios17.0")]
 		public override UIAction? GetPrimaryAction(
 			UITextView textView,
 			UITextItem textItem,
 			UIAction defaultAction) =>
 			owner?.PrimaryAction(textItem, defaultAction);
 
+		[SupportedOSPlatform("ios17.0")]
 		public override UITextItemMenuConfiguration? GetMenuConfiguration(
 			UITextView textView,
 			UITextItem textItem,
 			UIMenu defaultMenu) =>
 			owner?.MenuConfiguration(textItem);
+
+		// text items arrived in iOS 17; earlier versions report link taps as URL interactions.
+		// the URL only carries our link index, so it is never opened
+		public override bool ShouldInteractWithUrl(
+			UITextView textView,
+			NSUrl url,
+			NSRange characterRange,
+			UITextItemInteraction interaction)
+		{
+			if (OperatingSystem.IsIOSVersionAtLeast(17))
+				return true;
+
+			if (interaction is UITextItemInteraction.InvokeDefaultAction
+				&& owner?.LinkAt(characterRange) is { Command: ICommand command } link
+				&& command.CanExecute(link.CommandParameter))
+				command.Execute(link.CommandParameter);
+
+			return false;
+		}
 	}
 
 
@@ -377,12 +399,12 @@ public class TextView : Control
 		return false;
 	}
 
-	Link? LinkFor(
-		UITextItem item)
+	Link? LinkAt(
+		NSRange target)
 	{
 		foreach ((NSRange range, Link link) in linkRanges)
 		{
-			if (item.Range.Location >= range.Location && item.Range.Location < range.Location + range.Length)
+			if (target.Location >= range.Location && target.Location < range.Location + range.Length)
 				return link;
 		}
 
@@ -432,11 +454,12 @@ public class TextView : Control
 	}
 
 
+	[SupportedOSPlatform("ios17.0")]
 	internal UIAction? PrimaryAction(
 		UITextItem item,
 		UIAction fallback)
 	{
-		if (LinkFor(item) is not { Command: ICommand command } link)
+		if (LinkAt(item.Range) is not { Command: ICommand command } link)
 			return fallback;
 
 		heldPrimary = UIAction.Create(_ =>
@@ -448,32 +471,14 @@ public class TextView : Control
 		return heldPrimary;
 	}
 
+	[SupportedOSPlatform("ios17.0")]
 	internal UITextItemMenuConfiguration? MenuConfiguration(
 		UITextItem item)
 	{
-		if (LinkFor(item) is not { ContextMenu.Count: > 0 } link)
+		if (LinkAt(item.Range) is not { ContextMenu.Count: > 0 } link)
 			return null;
 
-		heldMenu = new UIAction[link.ContextMenu.Count];
-
-		for (int index = 0; index < link.ContextMenu.Count; index++)
-		{
-			MenuAction entry = link.ContextMenu[index];
-
-			heldMenu[index] = UIAction.Create(
-				entry.Text,
-				entry.Icon?.ResolveLocal(),
-				null,
-				_ =>
-				{
-					if (entry.Command is ICommand command && command.CanExecute(entry.CommandParameter))
-						command.Execute(entry.CommandParameter);
-				});
-			heldMenu[index].Subtitle = entry.Subtitle;
-
-			if (entry.IsDestructive)
-				heldMenu[index].Attributes = UIMenuElementAttributes.Destructive;
-		}
+		heldMenu = link.ContextMenu.ToNative();
 
 		return UITextItemMenuConfiguration.Create(UIMenu.Create(heldMenu));
 	}
