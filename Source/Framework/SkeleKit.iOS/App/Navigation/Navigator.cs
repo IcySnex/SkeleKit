@@ -1,9 +1,9 @@
 using System.Globalization;
+using System.Runtime.Versioning;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ObjCRuntime;
 using SafariServices;
-using System.Runtime.Versioning;
 
 namespace SkeleKit;
 

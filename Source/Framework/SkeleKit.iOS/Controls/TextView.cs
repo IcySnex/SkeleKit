@@ -1,7 +1,7 @@
 using System.Collections.Specialized;
+using System.Runtime.Versioning;
 using System.Windows.Input;
 using ObjCRuntime;
-using System.Runtime.Versioning;
 using static SkeleKit.TextAlignment;
 
 namespace SkeleKit;
