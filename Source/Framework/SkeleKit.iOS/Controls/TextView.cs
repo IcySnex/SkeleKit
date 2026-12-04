@@ -385,20 +385,6 @@ public class TextView : Control
 			: Fonts.Scaled(FontSpec.SizeOf(size), w, d, min, max);
 	}
 
-	bool HasMinimumFontSize()
-	{
-		if (!double.IsNaN(minFontSize))
-			return true;
-
-		foreach (Span span in spans ?? [])
-		{
-			if (!double.IsNaN(span.MinFontSize))
-				return true;
-		}
-
-		return false;
-	}
-
 	Link? LinkAt(
 		NSRange target)
 	{
@@ -427,8 +413,8 @@ public class TextView : Control
 		view.TextContainer.LineFragmentPadding = 0;
 		view.ObserveContentSize(this, static owner =>
 		{
-			if (owner.HasMinimumFontSize())
-				owner.ApplyText();
+			owner.ApplyText();
+			owner.InvalidateMeasure();
 		});
 
 		peer = new(this);

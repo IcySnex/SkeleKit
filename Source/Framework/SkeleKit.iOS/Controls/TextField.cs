@@ -481,8 +481,8 @@ public class TextField : Control
 		};
 		field.ObserveContentSize(this, static owner =>
 		{
-			if (!double.IsNaN(owner.minFontSize))
-				owner.ApplyFont();
+			owner.ApplyFont();
+			owner.InvalidateMeasure();
 		});
 
 		field.EditingChanged += (_, _) => OnEdited();

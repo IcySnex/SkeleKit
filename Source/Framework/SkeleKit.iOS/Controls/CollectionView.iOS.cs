@@ -785,7 +785,9 @@ public partial class CollectionView<TItem, TSection> : ISystemInsetScroll
 		if (contentSizeObserver is not null)
 			return;
 
-		contentSizeObserver = UIApplication.Notifications.ObserveContentSizeCategoryChanged((_, _) => InvalidateFixedGeometry(keepAnchor: true));
+		// labels adopt the new text size after this notification; rebuild the geometry once they have
+		contentSizeObserver = UIApplication.Notifications.ObserveContentSizeCategoryChanged((_, _) =>
+			DispatchQueue.MainQueue.DispatchAsync(() => InvalidateFixedGeometry(keepAnchor: true)));
 	}
 
 	partial void UnobserveAccessibilityChanges()

@@ -579,11 +579,13 @@ internal sealed class PageHost : UIViewController
 	// ReSharper disable once UnusedParameter.Local
 	[Export("contentSizeChanged:")]
 	void ContentSizeChanged(
-		NSNotification notification)
-	{
-		Page?.InvalidateSubtree();
-		View?.SetNeedsLayout();
-	}
+		NSNotification notification) =>
+		// labels adopt the new text size after this notification; re-measure once they have
+		CoreFoundation.DispatchQueue.MainQueue.DispatchAsync(() =>
+		{
+			Page?.InvalidateSubtree();
+			View?.SetNeedsLayout();
+		});
 
 	// ReSharper disable once UnusedMember.Local
 	[Export("keyboardFrameChanged:")]

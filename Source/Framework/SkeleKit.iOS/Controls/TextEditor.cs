@@ -238,8 +238,8 @@ public class TextEditor : Control
 		};
 		view.ObserveContentSize(this, static owner =>
 		{
-			if (!double.IsNaN(owner.minFontSize))
-				owner.ApplyFont();
+			owner.ApplyFont();
+			owner.InvalidateMeasure();
 		});
 
 		view.Changed += (_, _) => OnChanged();

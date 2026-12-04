@@ -431,21 +431,6 @@ public class Label : Control
 			: Fonts.Scaled(FontSpec.SizeOf(spanSize), spanWeight, spanDesign, min, max);
 	}
 
-	bool HasMinimumFontSize()
-	{
-		if (!double.IsNaN(minFontSize))
-			return true;
-
-		foreach (Span span in spans ?? [])
-		{
-			if (!double.IsNaN(span.MinFontSize))
-				return true;
-		}
-
-		return false;
-	}
-
-
 	private protected override UIView CreateNative()
 	{
 		UILabel label = new()
@@ -454,10 +439,12 @@ public class Label : Control
 			AdjustsFontForContentSizeCategory = true
 		};
 
+		// resolve the font for the new text size here instead of waiting for UIKit to adjust it,
+		// so the measurement that follows already uses it
 		label.ObserveContentSize(this, static owner =>
 		{
-			if (owner.HasMinimumFontSize())
-				owner.ApplyFont();
+			owner.ApplyFont();
+			owner.InvalidateMeasure();
 		});
 
 		return label;
