@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ObjCRuntime;
 using SafariServices;
+using System.Runtime.Versioning;
 
 namespace SkeleKit;
 
@@ -182,15 +183,10 @@ internal sealed class Navigator(
 		if (style.Presentation is ModalPresentation.PageSheet
 			&& controller.SheetPresentationController is UISheetPresentationController sheet)
 		{
-			if (host is not null && detents.Any(detent => detent.Kind == DetentKind.Content))
-				host.AttachContentDetent();
-
-			sheet.Detents = [.. detents.Select(detent => NativeDetent(detent, host))];
-
-			if (Identifier(detents[0]) is UISheetPresentationControllerDetentIdentifier identifier)
-				sheet.SelectedDetentIdentifier = identifier;
-
-			sheet.PrefersGrabberVisible = detents.Count > 1;
+			if (OperatingSystem.IsIOSVersionAtLeast(16))
+				ApplyDetents(sheet, detents, host);
+			else
+				ApplySystemDetents(sheet, detents, host);
 
 			if (OperatingSystem.IsIOSVersionAtLeast(27))
 			{
@@ -284,6 +280,80 @@ internal sealed class Navigator(
 			? ModalStyle.FullScreen
 			: style;
 
+	[SupportedOSPlatform("ios16.0")]
+	static void ApplyDetents(
+		UISheetPresentationController sheet,
+		IReadOnlyList<Detent> detents,
+		PageHost? host)
+	{
+		if (host is not null && detents.Any(detent => detent.Kind == DetentKind.Content))
+			host.AttachContentDetent();
+
+		sheet.Detents = [.. detents.Select(detent => NativeDetent(detent, host))];
+
+		if (Identifier(detents[0]) is UISheetPresentationControllerDetentIdentifier identifier)
+			sheet.SelectedDetentIdentifier = identifier;
+
+		sheet.PrefersGrabberVisible = detents.Count > 1;
+	}
+
+	// custom detents arrived in iOS 16; earlier versions round each one to the closer system detent
+	static void ApplySystemDetents(
+		UISheetPresentationController sheet,
+		IReadOnlyList<Detent> detents,
+		PageHost? host)
+	{
+		UISheetPresentationControllerDetentIdentifier[] identifiers = [.. detents.Select(detent => SystemDetent(detent, host))];
+		UISheetPresentationControllerDetentIdentifier[] distinct = [.. identifiers.Distinct().OrderBy(identifier => identifier is UISheetPresentationControllerDetentIdentifier.Large)];
+
+		sheet.Detents =
+		[
+			.. distinct.Select(identifier => identifier is UISheetPresentationControllerDetentIdentifier.Medium
+				? UISheetPresentationControllerDetent.CreateMediumDetent()
+				: UISheetPresentationControllerDetent.CreateLargeDetent())
+		];
+		sheet.SelectedDetentIdentifier = identifiers[0];
+		sheet.PrefersGrabberVisible = distinct.Length > 1;
+	}
+
+	static UISheetPresentationControllerDetentIdentifier SystemDetent(
+		Detent detent,
+		PageHost? host)
+	{
+		CGRect screen = UIScreen.MainScreen.Bounds;
+		double height = detent.Kind switch
+		{
+			DetentKind.Medium => 0,
+			DetentKind.Large => screen.Height,
+			DetentKind.Content when host is not null => MeasureUnpresented(host, screen),
+			DetentKind.Content => screen.Height,
+			_ => detent.Resolve(screen.Height)
+		};
+
+		// the medium detent rests at about half the screen
+		return height <= screen.Height / 2
+			? UISheetPresentationControllerDetentIdentifier.Medium
+			: UISheetPresentationControllerDetentIdentifier.Large;
+	}
+
+	static double MeasureUnpresented(
+		PageHost host,
+		CGRect screen)
+	{
+		UIView view = host.View!;
+		view.Frame = screen;
+		view.LayoutIfNeeded();
+
+		double bottomInset = UIApplication.SharedApplication.ConnectedScenes
+			.OfType<UIWindowScene>()
+			.SelectMany(scene => scene.Windows)
+			.FirstOrDefault(window => window.IsKeyWindow)?
+			.SafeAreaInsets.Bottom ?? 0;
+
+		return host.MeasureContent(screen.Height) + bottomInset;
+	}
+
+	[SupportedOSPlatform("ios16.0")]
 	static UISheetPresentationControllerDetent NativeDetent(
 		Detent detent,
 		PageHost? host) =>
@@ -301,6 +371,7 @@ internal sealed class Navigator(
 				context => (nfloat)detent.Resolve(context.MaximumDetentValue))
 		};
 
+	[SupportedOSPlatform("ios16.0")]
 	static UISheetPresentationControllerDetent ContentDetent(
 		Detent detent,
 		PageHost host)
@@ -465,7 +536,8 @@ internal sealed class Navigator(
 		// still at the old detent at that point, the snapshot is the old height and stays there
 		// while the sheet chrome grows around it. Measuring and resizing first makes the
 		// snapshots full height; the growing card then reveals them instead of clipping them.
-		if (stack.SheetPresentationController is not UISheetPresentationController sheet
+		if (!OperatingSystem.IsIOSVersionAtLeast(16)
+			|| stack.SheetPresentationController is not UISheetPresentationController sheet
 			|| stack.View is not UIView wrapper)
 			return;
 

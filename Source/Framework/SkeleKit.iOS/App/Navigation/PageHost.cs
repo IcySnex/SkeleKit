@@ -317,7 +317,9 @@ internal sealed class PageHost : UIViewController
 		{
 			contentDetentPending = false;
 
-			if (NavigationController is not UINavigationController stack
+			// content detents are only attached from iOS 16, where custom detents exist
+			if (!OperatingSystem.IsIOSVersionAtLeast(16)
+				|| NavigationController is not UINavigationController stack
 				|| DeferredContentDetents.TryGetValue(stack, out _)
 				|| stack.SheetPresentationController is not UISheetPresentationController sheet)
 				return;
