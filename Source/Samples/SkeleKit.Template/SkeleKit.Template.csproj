@@ -5,7 +5,7 @@
         <Nullable>enable</Nullable>
         <ImplicitUsings>true</ImplicitUsings>
 
-        <SupportedOSPlatformVersion>18.0</SupportedOSPlatformVersion>
+        <SupportedOSPlatformVersion>15.5</SupportedOSPlatformVersion>
     </PropertyGroup>
 
     <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">

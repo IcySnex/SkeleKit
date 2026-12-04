@@ -48,6 +48,7 @@
         <EnablePackageValidation>true</EnablePackageValidation>
 
         <NoWarn>$(NoWarn);CS1591</NoWarn>
+        <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
     </PropertyGroup>
 
     <ItemGroup>
@@ -60,7 +61,7 @@
     </ItemGroup>
 
     <PropertyGroup Condition=" $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' ">
-        <SupportedOSPlatformVersion>18.0</SupportedOSPlatformVersion>
+        <SupportedOSPlatformVersion>15.5</SupportedOSPlatformVersion>
     </PropertyGroup>
 
     <PropertyGroup Condition=" '$(TargetFramework)' == 'net10.0' ">

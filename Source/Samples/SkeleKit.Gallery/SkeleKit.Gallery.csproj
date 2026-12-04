@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <TargetFramework>net10.0-ios27.1</TargetFramework>
-        <SupportedOSPlatformVersion>18.0</SupportedOSPlatformVersion>
+        <SupportedOSPlatformVersion>15.5</SupportedOSPlatformVersion>
         <OutputType>Exe</OutputType>
         <ApplicationId>com.skelekit.gallery</ApplicationId>
 
