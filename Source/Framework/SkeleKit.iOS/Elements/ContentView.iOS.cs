@@ -43,7 +43,7 @@ public abstract partial class ContentView
 		if (Host is not PageHost host)
 			return;
 
-		if (host.Tab is UITab tab)
+		if (OperatingSystem.IsIOSVersionAtLeast(18) && host.Tab is UITab tab)
 		{
 			tab.BadgeValue = TabBadge.Value;
 			return;

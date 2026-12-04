@@ -276,6 +276,9 @@ public sealed class TabsBuilder
 				throw new InvalidOperationException("A sidebar-only destination requires Sidebar() to enable the adaptive sidebar.");
 		}
 
+		if (SearchView is not null && (BubbleFactory is not null || BubbleView is not null))
+			throw new InvalidOperationException("The bubble is single: declare Search or Bubble, not both.");
+
 		foreach (SplitViewBuilder split in Splits(Nodes))
 			split.Validate(registry);
 

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using System.Runtime.Versioning;
 using System.Windows.Input;
 
 namespace SkeleKit;
@@ -7,7 +8,7 @@ namespace SkeleKit;
 /// <summary>
 /// The core application instance that handles DI, navigation setup, and the app lifecycle.
 /// </summary>
-public class SkeleApplication
+public partial class SkeleApplication
 {
 	const double TintTransitionDuration = 0.2;
 
@@ -21,6 +22,7 @@ public class SkeleApplication
 		Tabs
 	}
 
+	[SupportedOSPlatform("ios18.0")]
 	internal sealed class TabsDelegate : UITabBarControllerDelegate
 	{
 		readonly SkeleApplication? app;
@@ -76,6 +78,7 @@ public class SkeleApplication
 		}
 	}
 
+	[SupportedOSPlatform("ios18.0")]
 	internal sealed class SidebarDelegate : UITabBarControllerSidebarDelegate
 	{
 		readonly SkeleApplication? app;
@@ -316,6 +319,23 @@ public class SkeleApplication
 	static UITabBarController? CurrentTabs() =>
 		Root() as UITabBarController;
 
+	[SupportedOSPlatform("ios18.0")]
+	static UITab? FindTab(
+		UITab[] tabs,
+		string title)
+	{
+		foreach (UITab tab in tabs)
+		{
+			if (tab.Title == title)
+				return tab;
+
+			if (tab is UITabGroup group && FindTab(group.Children, title) is UITab match)
+				return match;
+		}
+
+		return null;
+	}
+
 	static UIView? FindBubbleView(
 		UIView root)
 	{
@@ -436,7 +456,7 @@ public class SkeleApplication
 		Theme = builder.Theme.Theme;
 		Theme.Changed += ApplyThemeChange;
 
-		builder.Services.AddSingleton<INavigator>(provider => new Navigator(registry, provider, ActiveStack, ColumnStack));
+		builder.Services.AddSingleton<INavigator>(provider => new Navigator(registry, provider, ActiveStack, ColumnStack, SelectTab));
 		builder.Services.AddSingleton<ISplitView>(_ => new SplitViewService(ActiveSplit));
 		builder.Services.AddSingleton<ISharer, Sharer>();
 		builder.Services.AddSingleton<ISystemPicker, SystemPicker>();
@@ -457,6 +477,7 @@ public class SkeleApplication
 	View? accessoryContent;
 	AccessoryHost? accessoryHost;
 
+	[SupportedOSPlatform("ios18.0")]
 	internal UITab? ActionTab { get; private set; }
 	internal Action? BubbleAction { get; private set; }
 	TabsDelegate? tabsDelegate;
@@ -625,6 +646,25 @@ public class SkeleApplication
 	}
 
 
+	void SelectTab(
+		string title)
+	{
+		if (CurrentTabs() is not UITabBarController tabs)
+			throw new InvalidOperationException("There is no tab shell to select in.");
+
+		if (OperatingSystem.IsIOSVersionAtLeast(18))
+		{
+			if (FindTab(tabs.Tabs, title) is not UITab tab)
+				throw new InvalidOperationException($"No tab titled '{title}'.");
+
+			tabs.SelectedTab = tab;
+			return;
+		}
+
+		if (!SelectLegacyTab(tabs, title))
+			throw new InvalidOperationException($"No tab titled '{title}'.");
+	}
+
 	internal ContentView RecreatePage(
 		ContentView page) =>
 		registry.RecreatePage(page, Services);
@@ -650,6 +690,7 @@ public class SkeleApplication
 			&& ReferenceEquals(split.NavigationStack?.TopViewController, host);
 	}
 
+	[SupportedOSPlatform("ios27.0")]
 	internal static UIBarButtonItem SidebarRecoveryItem()
 	{
 		UIAction show = UIAction.Create(
@@ -806,6 +847,7 @@ public class SkeleApplication
 		bubble.AddGestureRecognizer(recognizer);
 	}
 
+	[SupportedOSPlatform("ios18.0")]
 	static void Hide(
 		UITab tab)
 	{
@@ -816,350 +858,342 @@ public class SkeleApplication
 		tab.SetValueForKey(NSNumber.FromBoolean(true), new NSString("hidden"));
 	}
 
-	internal UIViewController BuildShell()
+	PageHost CreatePage(
+		Type view) =>
+		new(registry.CreatePage(view, Services));
+
+	SkeleStack CreateStack(
+		Type view) =>
+		new(CreatePage(view), Theme.NavigationTitleStyle is TitleStyle.Large);
+
+	(SkeleSplit Controller, Dictionary<SplitViewColumn, PageHost> Hosts) CreateSplit(
+		SplitViewBuilder builder)
 	{
-		PageHost Page(Type? view) =>
-			new(registry.CreatePage(view!, Services));
+		SkeleSplit split = new(builder);
+		Dictionary<SplitViewColumn, PageHost> hosts = [];
+		Dictionary<Type, (PageHost Host, SkeleStack Stack)> shared = [];
 
-		UINavigationController Stack(Type? view)
-			=> new SkeleStack(Page(view), Theme.NavigationTitleStyle is TitleStyle.Large);
-
-		(SkeleSplit Controller, Dictionary<SplitViewColumn, PageHost> Hosts) Split(
-			SplitViewBuilder builder)
+		foreach ((SplitViewColumn column, Type view) in builder.Columns)
 		{
-			SkeleSplit split = new(builder);
-			Dictionary<SplitViewColumn, PageHost> hosts = [];
-			Dictionary<Type, (PageHost Host, SkeleStack Stack)> shared = [];
+			if (column is SplitViewColumn.Inspector
+				&& !OperatingSystem.IsIOSVersionAtLeast(26))
+				continue;
 
-			foreach ((SplitViewColumn column, Type view) in builder.Columns)
+			// a singleton page can be listed in both the compact and an expanded column.
+			// reuse one navigation stack so the native hierarchy is moved, not duplicated.
+			if (registry.IsSingleton(view)
+				&& shared.TryGetValue(view, out (PageHost Host, SkeleStack Stack) existing))
 			{
-				if (column is SplitViewColumn.Inspector
-					&& !OperatingSystem.IsIOSVersionAtLeast(26))
-					continue;
-
-				// a singleton page can be listed in both the compact and an expanded column.
-				// reuse one navigation stack so the native hierarchy is moved, not duplicated.
-				if (registry.IsSingleton(view)
-					&& shared.TryGetValue(view, out (PageHost Host, SkeleStack Stack) existing))
-				{
-					split.SetViewController(existing.Stack, SkeleSplit.Native(column));
-					hosts[column] = existing.Host;
-					continue;
-				}
-
-				PageHost host = Page(view);
-				SkeleStack stack = new(host, Theme.NavigationTitleStyle is TitleStyle.Large);
-				split.SetViewController(stack, SkeleSplit.Native(column));
-				hosts[column] = host;
-
-				if (registry.IsSingleton(view))
-					shared[view] = (host, stack);
+				split.SetViewController(existing.Stack, SkeleSplit.Native(column));
+				hosts[column] = existing.Host;
+				continue;
 			}
 
-			split.ApplyWeights(builder);
+			PageHost host = CreatePage(view);
+			SkeleStack stack = new(host, Theme.NavigationTitleStyle is TitleStyle.Large);
+			split.SetViewController(stack, SkeleSplit.Native(column));
+			hosts[column] = host;
 
-			return (split, hosts);
+			if (registry.IsSingleton(view))
+				shared[view] = (host, stack);
 		}
 
-		switch (shell)
-		{
-			case ShellKind.SinglePage:
-				return Page(rootView);
+		split.ApplyWeights(builder);
 
-			case ShellKind.Stack:
-				return Stack(rootView);
-
-			case ShellKind.Split:
-				return Split(splitViewBuilder!).Controller;
-
-			case ShellKind.Tabs:
-				UITabBarController controller = new();
-				HashSet<string> compactExcludedTabs = [];
-
-				SidebarBuilder? sidebar = tabsBuilder?.SidebarConfiguration;
-
-				void Place(UITab tab, TabPlacement placement)
-				{
-					if (placement is TabPlacement.Hidden)
-					{
-						Hide(tab);
-						compactExcludedTabs.Add(tab.Identifier);
-						return;
-					}
-
-					tab.PreferredPlacement = placement switch
-					{
-						TabPlacement.Automatic => UITabPlacement.Automatic,
-						TabPlacement.Default => UITabPlacement.Default,
-						TabPlacement.Optional => UITabPlacement.Optional,
-						TabPlacement.Movable => UITabPlacement.Movable,
-						TabPlacement.Pinned => UITabPlacement.Pinned,
-						TabPlacement.Fixed => UITabPlacement.Fixed,
-						TabPlacement.SidebarOnly => UITabPlacement.SidebarOnly,
-						_ => throw new ArgumentOutOfRangeException(nameof(placement), placement, null)
-					};
-
-					if (placement is TabPlacement.SidebarOnly)
-						compactExcludedTabs.Add(tab.Identifier);
-				}
-
-				UITab BuildTab(TabsBuilder.Node node, bool grouped)
-				{
-					if (node is TabsBuilder.GroupNode group)
-					{
-						UITabGroup native = new(
-							group.Title,
-							group.Icon.ResolveLocal(),
-							$"group:{group.Title}",
-							[.. group.Children.Select(child => BuildTab(child, true))],
-							null!);
-
-						// only the outermost group manages the stack; nested ones inherit it
-						if (!grouped)
-						{
-							UINavigationController shared = new SkeleStack(Theme.NavigationTitleStyle is TitleStyle.Large);
-
-							native.ManagingNavigationController = shared;
-						}
-
-						// a group is a sidebar section, never a bar item
-						Place(native, group.Placement);
-
-						return native;
-					}
-
-					if (node is TabsBuilder.SplitLeaf splitLeaf)
-					{
-						if (grouped)
-							throw new InvalidOperationException("A split view can't be nested inside a tab group.");
-
-						(SkeleSplit split, Dictionary<SplitViewColumn, PageHost> hosts) = Split(splitLeaf.Split);
-						UITab splitTab = new(
-							splitLeaf.Title,
-							splitLeaf.Icon.ResolveLocal(),
-							$"split:{splitLeaf.Title}",
-							_ => split);
-
-						Place(splitTab, splitLeaf.Placement);
-
-						// the navigation column is the tab's primary interaction surface,
-						// so only its root page drives the tab badge
-						if (hosts.TryGetValue(splitLeaf.Split.NavigationTarget, out PageHost? badgeRoot))
-						{
-							badgeRoot.Tab = splitTab;
-							badgeRoot.Page?.ApplyTabBadge();
-						}
-
-						return splitTab;
-					}
-
-					TabsBuilder.Leaf leaf = (TabsBuilder.Leaf)node;
-
-					PageHost root;
-					Func<UITab, UIViewController> provider;
-
-					if (grouped)
-					{
-						root = Page(leaf.View);
-						provider = _ => root;
-					}
-					else
-					{
-						UINavigationController stack = Stack(leaf.View);
-						root = (PageHost)stack.ViewControllers![0];
-						provider = _ => stack;
-					}
-
-					UITab tab = new(
-						leaf.Title,
-						leaf.Icon.ResolveLocal(),
-						leaf.View.Name,
-						provider);
-
-					Place(tab, leaf.Placement);
-
-					root.Tab = tab;
-					root.Page?.ApplyTabBadge();
-
-					return tab;
-				}
-
-				List<UITab> tabs = [.. (tabsBuilder?.Nodes ?? []).Select(node => BuildTab(node, false))];
-
-				if (tabsBuilder is { SearchView: not null } and ({ BubbleFactory: not null } or { BubbleView: not null }))
-					throw new InvalidOperationException("The bubble is single: declare Search or Bubble, not both.");
-
-				UITab? prominentTab = null;
-
-				if (tabsBuilder?.SearchView is Type searchView)
-				{
-					UINavigationController stack = Stack(searchView);
-					PageHost root = (PageHost)stack.ViewControllers![0];
-
-					UITab search;
-					if (tabsBuilder.SearchBubble)
-					{
-						search = new UISearchTab(_ => stack);
-						if (OperatingSystem.IsIOSVersionAtLeast(27))
-							prominentTab = search;
-					}
-					else
-					{
-						search = new UITab(
-							root.Page?.Title.Value ?? "Search",
-							UIImage.GetSystemImage("magnifyingglass"),
-							searchView.Name,
-							_ => stack);
-					}
-					root.Tab = search;
-
-					root.LoadViewIfNeeded();
-
-					tabs.Add(search);
-				}
-				else if (tabsBuilder?.BubbleView is Type bubbleView)
-				{
-					UINavigationController stack = Stack(bubbleView);
-					UIImage? bubbleImage = tabsBuilder.BubbleIcon is ImageSource icon ? icon.ResolveLocal() : null;
-					UITab bubble;
-
-					if (OperatingSystem.IsIOSVersionAtLeast(27))
-					{
-						bubble = new UITab(
-							tabsBuilder.BubbleTitle!,
-							bubbleImage,
-							bubbleView.Name,
-							_ => stack)
-						{
-							PreferredPlacement = UITabPlacement.Pinned
-						};
-						prominentTab = bubble;
-					}
-					else if (OperatingSystem.IsIOSVersionAtLeast(26))
-					{
-						bubble = new UISearchTab(_ => stack)
-						{
-							Title = tabsBuilder.BubbleTitle!,
-							Image = bubbleImage,
-							AutomaticallyActivatesSearch = false
-						};
-					}
-					else
-					{
-						bubble = new UITab(
-							tabsBuilder.BubbleTitle!,
-							bubbleImage,
-							bubbleView.Name,
-							_ => stack)
-						{
-							PreferredPlacement = UITabPlacement.Pinned
-						};
-					}
-
-					PageHost root = (PageHost)stack.ViewControllers![0];
-					root.Tab = bubble;
-					root.Page?.ApplyTabBadge();
-					tabs.Add(bubble);
-				}
-				else if (tabsBuilder?.BubbleFactory is Func<IServiceProvider, Action> action)
-				{
-					BubbleAction = action(Services);
-					UIImage? bubbleImage = tabsBuilder.BubbleIcon is ImageSource icon ? icon.ResolveLocal() : null;
-					UITab bubble;
-
-					if (OperatingSystem.IsIOSVersionAtLeast(27))
-					{
-						bubble = new UITab(
-							tabsBuilder.BubbleTitle!,
-							bubbleImage,
-							$"action:{tabsBuilder.BubbleTitle}",
-							static _ => new())
-						{
-							PreferredPlacement = UITabPlacement.Pinned
-						};
-						prominentTab = bubble;
-					}
-					else if (OperatingSystem.IsIOSVersionAtLeast(26))
-					{
-						bubble = new UISearchTab(static _ => new())
-						{
-							Title = tabsBuilder.BubbleTitle!,
-							Image = bubbleImage,
-							AutomaticallyActivatesSearch = false
-						};
-					}
-					else
-					{
-						bubble = new UITab(
-							tabsBuilder.BubbleTitle!,
-							bubbleImage,
-							$"action:{tabsBuilder.BubbleTitle}",
-							static _ => new())
-						{
-							PreferredPlacement = UITabPlacement.Pinned
-						};
-					}
-
-					ActionTab = bubble;
-					tabs.Add(bubble);
-
-					if (OperatingSystem.IsIOSVersionAtLeast(26))
-						CoreFoundation.DispatchQueue.MainQueue.DispatchAsync(() => AttachBubbleInterceptor(controller));
-				}
-
-				controller.SetTabs([.. tabs], false);
-				if (compactExcludedTabs.Count > 0)
-					controller.CompactTabIdentifiers =
-					[
-						.. tabs
-							.Where(tab => !compactExcludedTabs.Contains(tab.Identifier))
-							.Select(tab => tab.Identifier)
-					];
-				if (OperatingSystem.IsIOSVersionAtLeast(27) && prominentTab is not null)
-					controller.ProminentTabIdentifier = prominentTab.Identifier;
-
-				tabsDelegate = new(this);
-				controller.Delegate = tabsDelegate;
-
-				if (sidebar is not null)
-				{
-					controller.Mode = UITabBarControllerMode.TabSidebar;
-					if (OperatingSystem.IsIOSVersionAtLeast(27))
-					{
-						controller.Sidebar.PreferredPlacement = UITabBarControllerSidebarPlacement.Sidebar;
-						sidebarDelegate = new(this);
-						controller.Sidebar.Delegate = sidebarDelegate;
-					}
-				}
-
-				ApplyTabBarMinimize(controller);
-
-				if (tabsBuilder?.AccessoryFactory is Func<View> accessory && OperatingSystem.IsIOSVersionAtLeast(26))
-				{
-					accessoryContent = accessory();
-					accessoryContent.VisibilityChanged = SyncAccessory;
-					accessoryHost = new(accessoryContent);
-					Accessory = new(accessoryHost);
-
-					if (AccessoryWanted)
-						controller.BottomAccessory = Accessory;
-				}
-
-				if (sidebar?.FooterFactory is Func<View> footer && OperatingSystem.IsIOSVersionAtLeast(26))
-				{
-					footerContent = footer();
-					footerHost = AccessoryHost.ForKeyboard(footerContent);
-					controller.Sidebar.BottomBarView = footerHost;
-				}
-
-				return controller;
-
-			case ShellKind.None:
-			default:
-				throw new InvalidOperationException("Call Tabs(...), Stack<TView>() or SinglePage<TView>() before Run().");
-		}
+		return (split, hosts);
 	}
 
+	internal UIViewController BuildShell() =>
+		shell switch
+		{
+			ShellKind.SinglePage => CreatePage(rootView!),
+			ShellKind.Stack => CreateStack(rootView!),
+			ShellKind.Split => CreateSplit(splitViewBuilder!).Controller,
+			ShellKind.Tabs => OperatingSystem.IsIOSVersionAtLeast(18) ? BuildTabs() : BuildLegacyTabs(),
+			_ => throw new InvalidOperationException("Call Tabs(...), Stack<TView>() or SinglePage<TView>() before Run().")
+		};
+
+	[SupportedOSPlatform("ios18.0")]
+	UITabBarController BuildTabs()
+	{
+		UITabBarController controller = new();
+		HashSet<string> compactExcludedTabs = [];
+
+		SidebarBuilder? sidebar = tabsBuilder?.SidebarConfiguration;
+
+		void Place(UITab tab, TabPlacement placement)
+		{
+			if (placement is TabPlacement.Hidden)
+			{
+				Hide(tab);
+				compactExcludedTabs.Add(tab.Identifier);
+				return;
+			}
+
+			tab.PreferredPlacement = placement switch
+			{
+				TabPlacement.Automatic => UITabPlacement.Automatic,
+				TabPlacement.Default => UITabPlacement.Default,
+				TabPlacement.Optional => UITabPlacement.Optional,
+				TabPlacement.Movable => UITabPlacement.Movable,
+				TabPlacement.Pinned => UITabPlacement.Pinned,
+				TabPlacement.Fixed => UITabPlacement.Fixed,
+				TabPlacement.SidebarOnly => UITabPlacement.SidebarOnly,
+				_ => throw new ArgumentOutOfRangeException(nameof(placement), placement, null)
+			};
+
+			if (placement is TabPlacement.SidebarOnly)
+				compactExcludedTabs.Add(tab.Identifier);
+		}
+
+		UITab BuildTab(TabsBuilder.Node node, bool grouped)
+		{
+			if (node is TabsBuilder.GroupNode group)
+			{
+				UITabGroup native = new(
+					group.Title,
+					group.Icon.ResolveLocal(),
+					$"group:{group.Title}",
+					[.. group.Children.Select(child => BuildTab(child, true))],
+					null!);
+
+				// only the outermost group manages the stack; nested ones inherit it
+				if (!grouped)
+				{
+					UINavigationController shared = new SkeleStack(Theme.NavigationTitleStyle is TitleStyle.Large);
+
+					native.ManagingNavigationController = shared;
+				}
+
+				// a group is a sidebar section, never a bar item
+				Place(native, group.Placement);
+
+				return native;
+			}
+
+			if (node is TabsBuilder.SplitLeaf splitLeaf)
+			{
+				if (grouped)
+					throw new InvalidOperationException("A split view can't be nested inside a tab group.");
+
+				(SkeleSplit split, Dictionary<SplitViewColumn, PageHost> hosts) = CreateSplit(splitLeaf.Split);
+				UITab splitTab = new(
+					splitLeaf.Title,
+					splitLeaf.Icon.ResolveLocal(),
+					$"split:{splitLeaf.Title}",
+					_ => split);
+
+				Place(splitTab, splitLeaf.Placement);
+
+				// the navigation column is the tab's primary interaction surface,
+				// so only its root page drives the tab badge
+				if (hosts.TryGetValue(splitLeaf.Split.NavigationTarget, out PageHost? badgeRoot))
+				{
+					badgeRoot.Tab = splitTab;
+					badgeRoot.Page?.ApplyTabBadge();
+				}
+
+				return splitTab;
+			}
+
+			TabsBuilder.Leaf leaf = (TabsBuilder.Leaf)node;
+
+			PageHost root;
+			Func<UITab, UIViewController> provider;
+
+			if (grouped)
+			{
+				root = CreatePage(leaf.View);
+				provider = _ => root;
+			}
+			else
+			{
+				UINavigationController stack = CreateStack(leaf.View);
+				root = (PageHost)stack.ViewControllers![0];
+				provider = _ => stack;
+			}
+
+			UITab tab = new(
+				leaf.Title,
+				leaf.Icon.ResolveLocal(),
+				leaf.View.Name,
+				provider);
+
+			Place(tab, leaf.Placement);
+
+			root.Tab = tab;
+			root.Page?.ApplyTabBadge();
+
+			return tab;
+		}
+
+		List<UITab> tabs = [.. (tabsBuilder?.Nodes ?? []).Select(node => BuildTab(node, false))];
+
+		UITab? prominentTab = null;
+
+		if (tabsBuilder?.SearchView is Type searchView)
+		{
+			UINavigationController stack = CreateStack(searchView);
+			PageHost root = (PageHost)stack.ViewControllers![0];
+
+			UITab search;
+			if (tabsBuilder.SearchBubble)
+			{
+				search = new UISearchTab(_ => stack);
+				if (OperatingSystem.IsIOSVersionAtLeast(27))
+					prominentTab = search;
+			}
+			else
+			{
+				search = new UITab(
+					root.Page?.Title.Value ?? "Search",
+					UIImage.GetSystemImage("magnifyingglass"),
+					searchView.Name,
+					_ => stack);
+			}
+			root.Tab = search;
+
+			root.LoadViewIfNeeded();
+
+			tabs.Add(search);
+		}
+		else if (tabsBuilder?.BubbleView is Type bubbleView)
+		{
+			UINavigationController stack = CreateStack(bubbleView);
+			UIImage? bubbleImage = tabsBuilder.BubbleIcon is ImageSource icon ? icon.ResolveLocal() : null;
+			UITab bubble;
+
+			if (OperatingSystem.IsIOSVersionAtLeast(27))
+			{
+				bubble = new UITab(
+					tabsBuilder.BubbleTitle!,
+					bubbleImage,
+					bubbleView.Name,
+					_ => stack)
+				{
+					PreferredPlacement = UITabPlacement.Pinned
+				};
+				prominentTab = bubble;
+			}
+			else if (OperatingSystem.IsIOSVersionAtLeast(26))
+			{
+				bubble = new UISearchTab(_ => stack)
+				{
+					Title = tabsBuilder.BubbleTitle!,
+					Image = bubbleImage,
+					AutomaticallyActivatesSearch = false
+				};
+			}
+			else
+			{
+				bubble = new UITab(
+					tabsBuilder.BubbleTitle!,
+					bubbleImage,
+					bubbleView.Name,
+					_ => stack)
+				{
+					PreferredPlacement = UITabPlacement.Pinned
+				};
+			}
+
+			PageHost root = (PageHost)stack.ViewControllers![0];
+			root.Tab = bubble;
+			root.Page?.ApplyTabBadge();
+			tabs.Add(bubble);
+		}
+		else if (tabsBuilder?.BubbleFactory is Func<IServiceProvider, Action> action)
+		{
+			BubbleAction = action(Services);
+			UIImage? bubbleImage = tabsBuilder.BubbleIcon is ImageSource icon ? icon.ResolveLocal() : null;
+			UITab bubble;
+
+			if (OperatingSystem.IsIOSVersionAtLeast(27))
+			{
+				bubble = new UITab(
+					tabsBuilder.BubbleTitle!,
+					bubbleImage,
+					$"action:{tabsBuilder.BubbleTitle}",
+					static _ => new())
+				{
+					PreferredPlacement = UITabPlacement.Pinned
+				};
+				prominentTab = bubble;
+			}
+			else if (OperatingSystem.IsIOSVersionAtLeast(26))
+			{
+				bubble = new UISearchTab(static _ => new())
+				{
+					Title = tabsBuilder.BubbleTitle!,
+					Image = bubbleImage,
+					AutomaticallyActivatesSearch = false
+				};
+			}
+			else
+			{
+				bubble = new UITab(
+					tabsBuilder.BubbleTitle!,
+					bubbleImage,
+					$"action:{tabsBuilder.BubbleTitle}",
+					static _ => new())
+				{
+					PreferredPlacement = UITabPlacement.Pinned
+				};
+			}
+
+			ActionTab = bubble;
+			tabs.Add(bubble);
+
+			if (OperatingSystem.IsIOSVersionAtLeast(26))
+				CoreFoundation.DispatchQueue.MainQueue.DispatchAsync(() => AttachBubbleInterceptor(controller));
+		}
+
+		controller.SetTabs([.. tabs], false);
+		if (compactExcludedTabs.Count > 0)
+			controller.CompactTabIdentifiers =
+			[
+				.. tabs
+					.Where(tab => !compactExcludedTabs.Contains(tab.Identifier))
+					.Select(tab => tab.Identifier)
+			];
+		if (OperatingSystem.IsIOSVersionAtLeast(27) && prominentTab is not null)
+			controller.ProminentTabIdentifier = prominentTab.Identifier;
+
+		tabsDelegate = new(this);
+		controller.Delegate = tabsDelegate;
+
+		if (sidebar is not null)
+		{
+			controller.Mode = UITabBarControllerMode.TabSidebar;
+			if (OperatingSystem.IsIOSVersionAtLeast(27))
+			{
+				controller.Sidebar.PreferredPlacement = UITabBarControllerSidebarPlacement.Sidebar;
+				sidebarDelegate = new(this);
+				controller.Sidebar.Delegate = sidebarDelegate;
+			}
+		}
+
+		ApplyTabBarMinimize(controller);
+
+		if (tabsBuilder?.AccessoryFactory is Func<View> accessory && OperatingSystem.IsIOSVersionAtLeast(26))
+		{
+			accessoryContent = accessory();
+			accessoryContent.VisibilityChanged = SyncAccessory;
+			accessoryHost = new(accessoryContent);
+			Accessory = new(accessoryHost);
+
+			if (AccessoryWanted)
+				controller.BottomAccessory = Accessory;
+		}
+
+		if (sidebar?.FooterFactory is Func<View> footer && OperatingSystem.IsIOSVersionAtLeast(26))
+		{
+			footerContent = footer();
+			footerHost = AccessoryHost.ForKeyboard(footerContent);
+			controller.Sidebar.BottomBarView = footerHost;
+		}
+
+		return controller;
+	}
 
 	/// <summary>
 	/// Starts the native iOS main loop.

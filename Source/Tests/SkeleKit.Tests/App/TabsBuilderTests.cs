@@ -81,4 +81,19 @@ public class TabsBuilderTests
 
 		Assert.Contains("Sidebar", exception.Message, StringComparison.OrdinalIgnoreCase);
 	}
+
+	[Fact]
+	public void SearchAndBubbleAreExclusive()
+	{
+		TabsBuilder tabs = new();
+		tabs
+			.Tab<HomeView>("Home", "house")
+			.Search<DetailView>()
+			.Bubble<HomeView>("Add", "plus");
+
+		InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+			() => tabs.Validate(Registry()));
+
+		Assert.Contains("bubble", exception.Message, StringComparison.OrdinalIgnoreCase);
+	}
 }

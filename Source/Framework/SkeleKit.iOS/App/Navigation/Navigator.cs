@@ -11,7 +11,8 @@ internal sealed class Navigator(
 	ViewRegistry registry,
 	IServiceProvider services,
 	Func<UINavigationController?> activeStack,
-	Func<SplitViewColumn, UINavigationController?> columnStack) : INavigator
+	Func<SplitViewColumn, UINavigationController?> columnStack,
+	Action<string> selectTab) : INavigator
 {
 	readonly ILogger<Navigator> logger = services.GetRequiredService<ILogger<Navigator>>();
 
@@ -436,30 +437,6 @@ internal sealed class Navigator(
 			_ => SFSafariViewControllerDismissButtonStyle.Close
 		};
 
-	static UITab? Find(
-		UITab[] tabs,
-		string title)
-	{
-		foreach (UITab tab in tabs)
-		{
-			if (tab.Title == title)
-				return tab;
-
-			if (tab is UITabGroup group && Find(group.Children, title) is UITab match)
-				return match;
-		}
-
-		return null;
-	}
-
-	static UITabBarController? Tabs() =>
-		UIApplication.SharedApplication
-			.ConnectedScenes
-			.OfType<UIWindowScene>()
-			.SelectMany(scene => scene.Windows)
-			.FirstOrDefault(window => window.IsKeyWindow)?
-			.RootViewController as UITabBarController;
-
 
 	readonly List<PageHost> hosts = [];
 
@@ -498,13 +475,7 @@ internal sealed class Navigator(
 	public Task SelectTabAsync(
 		string title)
 	{
-		if (Tabs() is not UITabBarController tabs)
-			throw new InvalidOperationException("There is no tab shell to select in.");
-
-		if (Find(tabs.Tabs, title) is not UITab tab)
-			throw new InvalidOperationException($"No tab titled '{title}'.");
-
-		tabs.SelectedTab = tab;
+		selectTab(title);
 
 		return Task.CompletedTask;
 	}

@@ -1474,6 +1474,7 @@ internal sealed class PageHost : UIViewController
 			ApplyToolbar(page);
 	}
 
+	[SupportedOSPlatform("ios27.0")]
 	UIBarButtonItemGroup SidebarRecoveryGroup() =>
 		sidebarRecoveryGroup ??= new(
 			[SkeleApplication.SidebarRecoveryItem()],
@@ -1481,7 +1482,8 @@ internal sealed class PageHost : UIViewController
 
 	internal void RefreshSidebarRecovery()
 	{
-		if (!IsViewLoaded || sidebarRecoveryGroup is not UIBarButtonItemGroup recovery)
+		// the recovery item only exists on iOS 27
+		if (!OperatingSystem.IsIOSVersionAtLeast(27) || !IsViewLoaded || sidebarRecoveryGroup is not UIBarButtonItemGroup recovery)
 			return;
 
 		recovery.Hidden = SkeleApplication.Current?.ShowsSidebarRecovery(this) is not true;
