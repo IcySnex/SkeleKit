@@ -64,6 +64,16 @@ public sealed partial record ImageSource
 		new(bytes);
 
 	/// <summary>
+	/// Uses <paramref name="fallback"/> when this source can't be resolved locally, such as a symbol
+	/// introduced in a newer iOS version or a missing bundle asset.
+	/// </summary>
+	/// <param name="fallback">The source to resolve instead.</param>
+	/// <returns>A source that resolves this one first, then the fallback.</returns>
+	public ImageSource Or(
+		ImageSource fallback) =>
+		this with { Fallback = Fallback is null ? fallback : Fallback.Or(fallback) };
+
+	/// <summary>
 	/// Treats a string as a URL when it looks like one, otherwise resolves it automatically.
 	/// </summary>
 	/// <param name="value">The string value to convert.</param>
@@ -135,6 +145,11 @@ public sealed partial record ImageSource
 	/// Whether a symbol with a built-in multicolor rendition should use it.
 	/// </summary>
 	public bool PrefersMulticolor { get; }
+
+	/// <summary>
+	/// The source resolved when this one can't be, or null for none.
+	/// </summary>
+	public ImageSource? Fallback { get; private init; }
 
 	internal byte[]? Bytes { get; }
 }

@@ -5,7 +5,14 @@ public sealed partial record ImageSource
 	internal UIImage? ResolveLocal(
 		double symbolValue = double.NaN,
 		double defaultSymbolSize = double.NaN,
-		FontWeight? defaultSymbolWeight = null)
+		FontWeight? defaultSymbolWeight = null) =>
+		ResolveOwn(symbolValue, defaultSymbolSize, defaultSymbolWeight)
+			?? Fallback?.ResolveLocal(symbolValue, defaultSymbolSize, defaultSymbolWeight);
+
+	UIImage? ResolveOwn(
+		double symbolValue,
+		double defaultSymbolSize,
+		FontWeight? defaultSymbolWeight)
 	{
 		if (Kind is ImageSourceKind.Url)
 			throw new NotSupportedException("Remote image URLs are supported by Image.Source, not control icons.");
