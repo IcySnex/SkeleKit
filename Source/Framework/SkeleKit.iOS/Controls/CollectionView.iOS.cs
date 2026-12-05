@@ -2526,6 +2526,13 @@ public partial class CollectionView<TItem, TSection> : ISystemInsetScroll
 		insetGroupedHeaderInsets = header;
 		insetGroupedFooterInsets = footer;
 		Ui.CollectionViewLayout.InvalidateLayout();
+
+		// an unchanged frame doesn't lay the views out again, so they would keep the old insets
+		foreach (string kind in (ReadOnlySpan<string>)[LayoutHeaderKind, LayoutFooterKind])
+		{
+			foreach (UICollectionReusableView boundary in Ui.GetVisibleSupplementaryViews(new NSString(kind)))
+				boundary.SetNeedsLayout();
+		}
 	}
 
 	Thickness? ResolvedInsetGroupedInsets(
