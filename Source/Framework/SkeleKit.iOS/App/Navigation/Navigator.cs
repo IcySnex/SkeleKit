@@ -568,8 +568,7 @@ internal sealed class Navigator(
 		// still at the old detent at that point, the snapshot is the old height and stays there
 		// while the sheet chrome grows around it. Measuring and resizing first makes the
 		// snapshots full height; the growing card then reveals them instead of clipping them.
-		if (!OperatingSystem.IsIOSVersionAtLeast(16)
-			|| stack.SheetPresentationController is not UISheetPresentationController sheet
+		if (stack.SheetPresentationController is not UISheetPresentationController sheet
 			|| stack.View is not UIView wrapper)
 			return;
 
@@ -578,7 +577,11 @@ internal sealed class Navigator(
 				? first
 				: previous;
 
-		if (anchor.MaximumDetentValue <= 0)
+		bool modern = OperatingSystem.IsIOSVersionAtLeast(16);
+		double maximum = modern ? anchor.MaximumDetentValue : SheetMaximum();
+
+		// before iOS 16 only sheets on the private height detents can follow their content
+		if (maximum <= 0 || (!modern && anchor.SheetDetents is null))
 			return;
 
 		PageHost.SetPendingDetentPage(stack, host);
@@ -587,13 +590,16 @@ internal sealed class Navigator(
 		hostView.Frame = new(0, 0, wrapper.Bounds.Width, wrapper.Bounds.Height);
 		hostView.LayoutIfNeeded();
 
-		double content = host.MeasureContent(anchor.MaximumDetentValue, anchor);
+		double content = host.MeasureContent(maximum, anchor);
 		nfloat resolved = (nfloat)content + wrapper.SafeAreaInsets.Bottom;
 
 		hostView.Frame = new(0, 0, wrapper.Bounds.Width, resolved);
 		hostView.LayoutIfNeeded();
 
-		sheet.AnimateChanges(sheet.InvalidateDetents);
+		if (modern)
+			sheet.AnimateChanges(sheet.InvalidateDetents);
+		else
+			RefreshSystemDetents(stack, sheet);
 	}
 
 
