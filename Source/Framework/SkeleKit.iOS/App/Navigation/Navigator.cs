@@ -226,7 +226,7 @@ internal sealed class Navigator(
 		View anchor)
 	{
 		CGRect bounds = anchor.Native.Window?.Bounds ?? new CGRect(0, 0, 320, 640);
-		double width = Math.Min(320, Math.Max(1, bounds.Width - 32));
+		double width = Math.Min(320, Math.Max(1, bounds.Width - 40));
 		double height = Math.Min(bounds.Height * 0.8, Math.Max(1, bounds.Height - 80));
 
 		return new(width, Math.Max(1, height));
