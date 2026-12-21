@@ -52,6 +52,23 @@ public sealed class ViewCollection : IEnumerable<View>
 	}
 
 	/// <summary>
+	/// Inserts a child into the panel at a specific index.
+	/// </summary>
+	/// <param name="index">The position the child should be inserted into.</param>
+	/// <param name="view">The child to insert.</param>
+	public void Insert(
+		int index,
+		View view)
+	{
+		ArgumentNullException.ThrowIfNull(view);
+
+		items.Insert(index, view);
+		view.SetParent(owner);
+
+		changed?.Invoke();
+	}
+
+	/// <summary>
 	/// Add multiple children to the panel.
 	/// </summary>
 	/// <param name="views">The children to add.</param>
