@@ -1403,6 +1403,18 @@ internal sealed class PageHost : UIViewController
 		NSNotification notification,
 		bool hiding)
 	{
+		// every page, scrolling or not, drops its bottom minimum while the keyboard is up
+		if (Page is not null && View?.Window is not null && Page.PageKeyboardShown == hiding)
+		{
+			Page.UpdatePageKeyboardShown(!hiding);
+
+			UIView.Animate(UIKeyboard.AnimationDurationFromNotification(notification), () =>
+			{
+				View.SetNeedsLayout();
+				View.LayoutIfNeeded();
+			});
+		}
+
 		if (Page is null || !Page.IsRealized || Page.Native.Subviews.FirstOrDefault() is UIScrollView || View?.Window is null)
 			return;
 

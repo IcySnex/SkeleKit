@@ -15,6 +15,7 @@ public abstract partial class ContentView : ContentHost
 	internal Thickness PageSafeArea { get; private set; } = Thickness.Zero;
 	internal double PageKeyboardCover { get; private set; }
 	internal double PageKeyboardOffset { get; private set; }
+	internal bool PageKeyboardShown { get; private set; }
 
 
 	protected ContentView()
@@ -31,6 +32,16 @@ public abstract partial class ContentView : ContentHost
 
 		PageSystemInsets = insets;
 		PageIsRightToLeft = isRightToLeft;
+		InvalidateSubtree();
+	}
+
+	internal void UpdatePageKeyboardShown(
+		bool shown)
+	{
+		if (PageKeyboardShown == shown)
+			return;
+
+		PageKeyboardShown = shown;
 		InvalidateSubtree();
 	}
 
@@ -82,7 +93,8 @@ public abstract partial class ContentView : ContentHost
 	/// so a home indicator is never padded twice, while a system that reports none — an iPad sheet's
 	/// bottom — still keeps content off the edge. Only edges selected by <see cref="SafeAreaEdges"/>
 	/// are raised. A <see cref="Detent.Content"/> sheet includes the raised insets in its measured
-	/// height so the sheet does not have to scroll to reveal them.
+	/// height so the sheet does not have to scroll to reveal them. The bottom minimum makes way
+	/// while the keyboard is up, since the keyboard then forms the page's bottom edge.
 	/// </remarks>
 	public Thickness MinimumContentInsets
 	{
@@ -698,6 +710,10 @@ public abstract partial class ContentView : ContentHost
 			Thickness safe = PageSafeArea;
 			Thickness minimum = MinimumContentInsets;
 			Thickness popover = PopoverInsets;
+
+			// the keyboard forms the bottom edge while it's up, so there's nothing to keep clear of
+			if (PageKeyboardShown)
+				minimum = minimum with { Bottom = 0 };
 			SafeAreaEdges edges = SafeAreaEdges;
 
 			return new(
