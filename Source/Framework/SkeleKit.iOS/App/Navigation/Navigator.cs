@@ -184,6 +184,9 @@ internal sealed class Navigator(
 			else
 				ApplySystemDetents(sheet, detents, host);
 
+			if (style.Grabber is not SheetGrabber.Automatic)
+				sheet.PrefersGrabberVisible = style.Grabber is SheetGrabber.Visible;
+
 			if (OperatingSystem.IsIOSVersionAtLeast(27))
 			{
 				sheet.PreferredPlacement = style.SheetPlacement switch

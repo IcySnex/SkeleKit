@@ -60,7 +60,7 @@ public readonly struct ModalStyle
 	/// <returns>The sheet presentation style.</returns>
 	public static ModalStyle Sheet(
 		params Detent[] detents) =>
-		Sheet(SkeleKit.SheetPlacement.Automatic, detents);
+		Sheet(SkeleKit.SheetPlacement.Automatic, SheetGrabber.Automatic, detents);
 
 	/// <summary>
 	/// An interactive, swipe-to-dismiss sheet with a preferred position.
@@ -74,10 +74,41 @@ public readonly struct ModalStyle
 	public static ModalStyle Sheet(
 		SheetPlacement placement,
 		params Detent[] detents) =>
+		Sheet(placement, SheetGrabber.Automatic, detents);
+
+	/// <summary>
+	/// An interactive, swipe-to-dismiss sheet with a chosen grabber.
+	/// </summary>
+	/// <remarks>
+	/// Pass heights from smallest to largest.
+	/// </remarks>
+	/// <param name="grabber">Whether the sheet shows its grabber.</param>
+	/// <param name="detents">The heights the sheet may rest at, from smallest to largest. Defaults to full height.</param>
+	/// <returns>The sheet presentation style.</returns>
+	public static ModalStyle Sheet(
+		SheetGrabber grabber,
+		params Detent[] detents) =>
+		Sheet(SkeleKit.SheetPlacement.Automatic, grabber, detents);
+
+	/// <summary>
+	/// An interactive, swipe-to-dismiss sheet with a preferred position and a chosen grabber.
+	/// </summary>
+	/// <remarks>
+	/// Placement is supported on iOS 27 and later. Pass heights from smallest to largest.
+	/// </remarks>
+	/// <param name="placement">Where the sheet is positioned within its presenting view.</param>
+	/// <param name="grabber">Whether the sheet shows its grabber.</param>
+	/// <param name="detents">The heights the sheet may rest at, from smallest to largest. Defaults to full height.</param>
+	/// <returns>The sheet presentation style.</returns>
+	public static ModalStyle Sheet(
+		SheetPlacement placement,
+		SheetGrabber grabber,
+		params Detent[] detents) =>
 		new(
 			ModalPresentation.PageSheet,
 			detents.Length > 0 ? detents : [Detent.Large],
-			sheetPlacement: placement);
+			sheetPlacement: placement,
+			grabber: grabber);
 
 
 	ModalStyle(
@@ -85,13 +116,15 @@ public readonly struct ModalStyle
 		IReadOnlyList<Detent> detents,
 		View? anchor = null,
 		PopoverArrow arrows = PopoverArrow.Any,
-		SheetPlacement sheetPlacement = SkeleKit.SheetPlacement.Automatic)
+		SheetPlacement sheetPlacement = SkeleKit.SheetPlacement.Automatic,
+		SheetGrabber grabber = SheetGrabber.Automatic)
 	{
 		Presentation = presentation;
 		Detents = detents;
 		Anchor = anchor;
 		Arrows = arrows;
 		SheetPlacement = sheetPlacement;
+		Grabber = grabber;
 	}
 
 
@@ -115,6 +148,14 @@ public readonly struct ModalStyle
 	/// iOS 27 and later. Ignored by non-sheet presentations and earlier versions.
 	/// </remarks>
 	public SheetPlacement SheetPlacement { get; }
+
+	/// <summary>
+	/// Whether a sheet shows its grabber.
+	/// </summary>
+	/// <remarks>
+	/// Ignored by non-sheet presentations.
+	/// </remarks>
+	public SheetGrabber Grabber { get; }
 
 	/// <summary>
 	/// The view a popover points at, or null.
