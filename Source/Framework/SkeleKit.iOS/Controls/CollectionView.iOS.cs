@@ -2247,12 +2247,13 @@ public partial class CollectionView<TItem, TSection> : ISystemInsetScroll
 
 		Thickness outer = Layout.OuterSpacing ?? new Thickness(Layout.Spacing);
 		double sectionWidth = Math.Max(1, width - insets.Horizontal - outer.Horizontal);
-		double columnWidth = Math.Max(1, (width - insets.Horizontal - outer.Horizontal - Layout.Spacing * (Layout.Columns - 1)) / Layout.Columns);
+		int columns = Layout.ColumnsFor(sectionWidth);
+		double columnWidth = Math.Max(1, (sectionWidth - Layout.Spacing * (columns - 1)) / columns);
 
 		return new FixedGridGeometry(
 			SectionCount,
 			CountIn,
-			Layout.Columns,
+			columns,
 			Layout.Spacing,
 			RowHeight(columnWidth, Layout.ItemAspectRatio),
 			MeasureSectionView(ref headerSizingView, SectionHeaderTemplate, sectionWidth),
@@ -2283,9 +2284,10 @@ public partial class CollectionView<TItem, TSection> : ISystemInsetScroll
 		Thickness insets = ContentInsets;
 		Thickness outer = Layout.OuterSpacing ?? new Thickness(Layout.Spacing);
 		double inner = Math.Max(1, availableSize.Width - insets.Horizontal - outer.Horizontal);
-		double column = Math.Max(1, (inner - Layout.Spacing * (Layout.Columns - 1)) / Layout.Columns);
+		int columns = Layout.ColumnsFor(inner);
+		double column = Math.Max(1, (inner - Layout.Spacing * (columns - 1)) / columns);
 		double row = Math.Max(1, RowHeight(column, Layout.ItemAspectRatio));
-		int rows = (items.Count + Layout.Columns - 1) / Layout.Columns;
+		int rows = (items.Count + columns - 1) / columns;
 
 		double height = outer.Vertical
 			+ rows * row
@@ -2717,12 +2719,13 @@ public partial class CollectionView<TItem, TSection> : ISystemInsetScroll
 	{
 		nfloat spacing = (nfloat)layout.Spacing;
 		Thickness outer = layout.OuterSpacing ?? new Thickness(layout.Spacing);
-		double column = Math.Max(1, (width - outer.Horizontal - spacing * (layout.Columns - 1)) / layout.Columns);
+		int columns = layout.ColumnsFor(Math.Max(1, width - outer.Horizontal));
+		double column = Math.Max(1, (width - outer.Horizontal - spacing * (columns - 1)) / columns);
 		nfloat height = (nfloat)Math.Max(1, RowHeight(column, layout.ItemAspectRatio));
 
 		NSCollectionLayoutItem item = NSCollectionLayoutItem.Create(
 			NSCollectionLayoutSize.Create(
-				NSCollectionLayoutDimension.CreateFractionalWidth(1f / layout.Columns),
+				NSCollectionLayoutDimension.CreateFractionalWidth(1f / columns),
 				NSCollectionLayoutDimension.CreateAbsolute(height)));
 
 		NSCollectionLayoutGroup group = NSCollectionLayoutGroup.CreateHorizontal(
@@ -2730,7 +2733,7 @@ public partial class CollectionView<TItem, TSection> : ISystemInsetScroll
 				NSCollectionLayoutDimension.CreateFractionalWidth(1f),
 				NSCollectionLayoutDimension.CreateAbsolute(height)),
 			item,
-			layout.Columns);
+			columns);
 
 		group.InterItemSpacing = NSCollectionLayoutSpacing.CreateFixed(spacing);
 

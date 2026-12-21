@@ -100,6 +100,33 @@ public readonly struct CollectionLayout
 	}
 
 	/// <summary>
+	/// A grid that fits as many columns as the width allows and stretches the items to fill each row.
+	/// </summary>
+	/// <remarks>
+	/// Items are never narrower than <paramref name="minimumItemWidth"/>, so wider screens get more columns.
+	/// The column count follows the width as it changes, such as on rotation or in a resized window.
+	/// </remarks>
+	/// <param name="minimumItemWidth">The narrowest an item may get, in points.</param>
+	/// <param name="spacing">The gap between items, in points.</param>
+	/// <param name="itemAspectRatio">The item width divided by its height, or null to measure the item template.</param>
+	/// <param name="outerSpacing">The spacing between the grid and the collection's edges, or null to match <paramref name="spacing"/>.</param>
+	/// <returns>The adaptive grid layout.</returns>
+	public static CollectionLayout AdaptiveGrid(
+		double minimumItemWidth,
+		double spacing = 8,
+		double? itemAspectRatio = null,
+		Thickness? outerSpacing = null)
+	{
+		if (!double.IsFinite(minimumItemWidth) || minimumItemWidth <= 0)
+			throw new ArgumentOutOfRangeException(nameof(minimumItemWidth), "A minimum item width must be finite and greater than zero.");
+
+		ValidateAspectRatio(itemAspectRatio);
+		ValidateOuterSpacing(outerSpacing);
+
+		return new(CollectionLayoutKind.Grid, 1, spacing, 0, itemAspectRatio, false, CarouselSnap.None, false, outerSpacing, minimumItemWidth);
+	}
+
+	/// <summary>
 	/// A grid with fixed geometry that reads only the visible sections.
 	/// </summary>
 	/// <param name="columns">The number of columns per row.</param>
@@ -168,7 +195,8 @@ public readonly struct CollectionLayout
 		bool grouped,
 		CarouselSnap snap,
 		bool isFixedGeometry,
-		Thickness? outerSpacing)
+		Thickness? outerSpacing,
+		double? minimumItemWidth = null)
 	{
 		Kind = kind;
 		Columns = columns;
@@ -179,7 +207,18 @@ public readonly struct CollectionLayout
 		Snap = snap;
 		IsFixedGeometry = isFixedGeometry;
 		OuterSpacing = outerSpacing;
+		MinimumItemWidth = minimumItemWidth;
 	}
+
+
+	/// <summary>
+	/// The columns a grid shows across <paramref name="width"/>, the space inside its outer spacing.
+	/// </summary>
+	internal int ColumnsFor(
+		double width) =>
+		MinimumItemWidth is double minimum
+			? Math.Max(1, (int)Math.Floor((width + Spacing) / (minimum + Spacing)))
+			: Columns;
 
 
 	/// <summary>
@@ -188,9 +227,17 @@ public readonly struct CollectionLayout
 	public CollectionLayoutKind Kind { get; }
 
 	/// <summary>
-	/// Columns per row, for a grid.
+	/// Columns per row, for a grid with a fixed column count.
 	/// </summary>
+	/// <remarks>
+	/// An adaptive grid picks its columns from <see cref="MinimumItemWidth"/> instead.
+	/// </remarks>
 	public int Columns { get; }
+
+	/// <summary>
+	/// The narrowest an item may get in an adaptive grid, or null for a fixed column count.
+	/// </summary>
+	public double? MinimumItemWidth { get; }
 
 	/// <summary>
 	/// Gap between items, in points.
