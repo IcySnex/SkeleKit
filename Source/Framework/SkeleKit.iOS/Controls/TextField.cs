@@ -223,6 +223,25 @@ public class TextField : Control
 	bool requiresText;
 
 	/// <summary>
+	/// The most characters the user can enter, or null for no limit.
+	/// </summary>
+	/// <remarks>
+	/// Counts characters as the user sees them, so an emoji is one. Typing stops at the limit and
+	/// pasted text is cut to fit; text a keyboard is still composing is checked once committed.
+	/// Text set in code is not shortened.
+	/// </remarks>
+	public int? MaxLength
+	{
+		get => maxLength;
+		set
+		{
+			TextLimit.Validate(value);
+			maxLength = value;
+		}
+	}
+	int? maxLength;
+
+	/// <summary>
 	/// The color scheme of the raised keyboard.
 	/// </summary>
 	public KeyboardLook KeyboardLook
@@ -438,6 +457,10 @@ public class TextField : Control
 		if (suppressNativeTextChange)
 			return;
 
+		// a composing keyboard commits past the limit without asking first
+		if (maxLength is int maximum && Ui.MarkedTextRange is null && Ui.Text is string typed && TextLimit.Length(typed) > maximum)
+			Ui.Text = TextLimit.Clamp(typed, maximum);
+
 		string value = Ui.Text ?? string.Empty;
 
 		Set(ref text, value);
@@ -487,6 +510,26 @@ public class TextField : Control
 
 		field.EditingChanged += (_, _) => OnEdited();
 		field.EditingDidEnd += (_, _) => OnEditingEnded();
+
+		field.ShouldChangeCharacters = (textField, range, replacement) =>
+		{
+			if (maxLength is not int maximum || textField.MarkedTextRange is not null)
+				return true;
+
+			if (TextLimit.Fit(textField.Text ?? string.Empty, range, replacement, maximum) is not { } fit)
+				return true;
+
+			if (fit.Caret >= 0)
+			{
+				textField.Text = fit.Text;
+				if (textField.GetPosition(textField.BeginningOfDocument, fit.Caret) is UITextPosition position)
+					textField.SelectedTextRange = textField.GetTextRange(position, position);
+
+				OnEdited();
+			}
+
+			return false;
+		};
 
 		field.ShouldClear = textField =>
 		{

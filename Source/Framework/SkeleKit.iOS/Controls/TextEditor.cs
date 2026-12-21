@@ -24,6 +24,25 @@ public class TextEditor : Control
 	Binding<string>? textBinding;
 
 	/// <summary>
+	/// The most characters the user can enter, or null for no limit.
+	/// </summary>
+	/// <remarks>
+	/// Counts characters as the user sees them, so an emoji is one. Typing stops at the limit and
+	/// pasted text is cut to fit; text a keyboard is still composing is checked once committed.
+	/// Text set in code is not shortened.
+	/// </remarks>
+	public int? MaxLength
+	{
+		get => maxLength;
+		set
+		{
+			TextLimit.Validate(value);
+			maxLength = value;
+		}
+	}
+	int? maxLength;
+
+	/// <summary>
 	/// What the editor holds, so the system can offer autofill.
 	/// </summary>
 	public ContentKind ContentKind
@@ -213,6 +232,10 @@ public class TextEditor : Control
 
 	void OnChanged()
 	{
+		// a composing keyboard commits past the limit without asking first
+		if (maxLength is int maximum && Ui.MarkedTextRange is null && Ui.Text is string typed && TextLimit.Length(typed) > maximum)
+			Ui.Text = TextLimit.Clamp(typed, maximum);
+
 		string value = Ui.Text ?? string.Empty;
 
 		Set(ref text, value);
@@ -243,6 +266,24 @@ public class TextEditor : Control
 		});
 
 		view.Changed += (_, _) => OnChanged();
+		view.ShouldChangeText = (textView, range, replacement) =>
+		{
+			if (maxLength is not int maximum || textView.MarkedTextRange is not null)
+				return true;
+
+			if (TextLimit.Fit(textView.Text ?? string.Empty, range, replacement, maximum) is not { } fit)
+				return true;
+
+			if (fit.Caret >= 0)
+			{
+				textView.Text = fit.Text;
+				textView.SelectedRange = new NSRange(fit.Caret, 0);
+
+				OnChanged();
+			}
+
+			return false;
+		};
 		view.Ended += (_, _) => OnEditingEnded();
 
 		return view;
