@@ -325,17 +325,31 @@ internal sealed class Navigator(
 
 	internal static void RefreshSystemDetents(
 		UINavigationController stack,
-		UISheetPresentationController sheet)
+		UISheetPresentationController sheet,
+		bool layoutNow = false)
 	{
 		if (stack.ViewControllers is not [PageHost anchor, ..] || anchor.SheetDetents is not IReadOnlyList<Detent> detents)
 			return;
 
 		UISheetPresentationControllerDetent[] updated = SystemHeightDetents(detents, anchor);
 
-		if (UIAccessibility.IsReduceMotionEnabled)
+		void Apply()
+		{
 			sheet.Detents = updated;
+
+			// new detents only move the sheet on the next layout pass; a push sizes its incoming
+			// page from the sheet right away, so it has to see the new height already
+			if (layoutNow && sheet.ContainerView is UIView container)
+			{
+				container.SetNeedsLayout();
+				container.LayoutIfNeeded();
+			}
+		}
+
+		if (UIAccessibility.IsReduceMotionEnabled)
+			Apply();
 		else
-			sheet.AnimateChanges(() => sheet.Detents = updated);
+			sheet.AnimateChanges(Apply);
 	}
 
 	static UISheetPresentationControllerDetent[] SystemHeightDetents(
@@ -393,7 +407,7 @@ internal sealed class Navigator(
 	}
 
 	// the large detent leaves the top safe area and a small gap above the sheet
-	static double SheetMaximum()
+	internal static double SheetMaximum()
 	{
 		UIWindow? window = KeyWindow.Current;
 
@@ -553,16 +567,23 @@ internal sealed class Navigator(
 		if (stack.TopViewController is PageHost previous && previous.HasContentDetent)
 		{
 			host.AttachContentDetent();
-			PrepareContentPush(stack, previous, host);
+			bool resized = PrepareContentPush(stack, previous, host);
 			stack.PushViewController(host, true);
 			PageHost.SetPendingDetentPage(stack, null);
+
+			// a sheet that shrinks follows the page once the push is under way
+			if (!resized)
+				host.ContentMeasureInvalidated();
+
 			return;
 		}
 
 		stack.PushViewController(host, true);
 	}
 
-	static void PrepareContentPush(
+	// resizes the sheet for a taller incoming page before the push; returns false when the sheet
+	// was left as is, so a shorter page shrinks it once the push has started
+	static bool PrepareContentPush(
 		UINavigationController stack,
 		PageHost previous,
 		PageHost host)
@@ -573,7 +594,7 @@ internal sealed class Navigator(
 		// snapshots full height; the growing card then reveals them instead of clipping them.
 		if (stack.SheetPresentationController is not UISheetPresentationController sheet
 			|| stack.View is not UIView wrapper)
-			return;
+			return false;
 
 		PageHost anchor = stack.ViewControllers is { Length: > 0 } controllers
 			&& controllers[0] is PageHost first
@@ -585,9 +606,15 @@ internal sealed class Navigator(
 
 		// before iOS 16 only sheets on the private height detents can follow their content
 		if (maximum <= 0 || (!modern && anchor.SheetDetents is null))
-			return;
+			return false;
 
 		PageHost.SetPendingDetentPage(stack, host);
+
+		// Outside a window UIKit reports no layout margins, so content inset by them would measure
+		// wider than it shows and wrap onto fewer lines. The incoming page fills the same sheet as
+		// the one it replaces, so it shares that page's margins.
+		if (previous.Page is ContentView outgoing && host.Page is ContentView incoming)
+			incoming.UpdatePageSystemInsets(outgoing.PageSystemInsets, outgoing.PageIsRightToLeft);
 
 		UIView hostView = host.View!;
 		hostView.Frame = new(0, 0, wrapper.Bounds.Width, wrapper.Bounds.Height);
@@ -596,13 +623,24 @@ internal sealed class Navigator(
 		double content = host.MeasureContent(maximum, anchor);
 		nfloat resolved = (nfloat)content + wrapper.SafeAreaInsets.Bottom;
 
+		// Shrinking first would give the shorter page its final height while the card still
+		// animates down from the taller one, leaving the card see-through beneath the page. At the
+		// sheet's height it fills the card instead, and shrinks with it once the push is under way.
+		if (resolved < wrapper.Bounds.Height)
+		{
+			PageHost.SetPendingDetentPage(stack, null);
+			return false;
+		}
+
 		hostView.Frame = new(0, 0, wrapper.Bounds.Width, resolved);
 		hostView.LayoutIfNeeded();
 
 		if (modern)
 			sheet.AnimateChanges(sheet.InvalidateDetents);
 		else
-			RefreshSystemDetents(stack, sheet);
+			RefreshSystemDetents(stack, sheet, layoutNow: true);
+
+		return true;
 	}
 
 

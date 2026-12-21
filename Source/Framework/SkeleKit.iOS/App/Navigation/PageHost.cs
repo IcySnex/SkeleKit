@@ -325,17 +325,24 @@ internal sealed class PageHost : UIViewController
 				|| stack.SheetPresentationController is not UISheetPresentationController sheet)
 				return;
 
-			if (!OperatingSystem.IsIOSVersionAtLeast(16))
-			{
-				Navigator.RefreshSystemDetents(stack, sheet);
-				return;
-			}
-
-			if (UIAccessibility.IsReduceMotionEnabled)
-				sheet.InvalidateDetents();
-			else
-				sheet.AnimateChanges(sheet.InvalidateDetents);
+			ResizeSheet(stack, sheet);
 		});
+	}
+
+	static void ResizeSheet(
+		UINavigationController stack,
+		UISheetPresentationController sheet)
+	{
+		if (!OperatingSystem.IsIOSVersionAtLeast(16))
+		{
+			Navigator.RefreshSystemDetents(stack, sheet);
+			return;
+		}
+
+		if (UIAccessibility.IsReduceMotionEnabled)
+			sheet.InvalidateDetents();
+		else
+			sheet.AnimateChanges(sheet.InvalidateDetents);
 	}
 
 	void ApplyPopDetent(
@@ -353,6 +360,18 @@ internal sealed class PageHost : UIViewController
 			DeferredContentDetents.Remove(stack);
 			PendingDetentPages.Remove(stack);
 			PendingDetentPages.Add(stack, this);
+
+			// Growing has to start before the pop gives this page its frame, or the page keeps the
+			// shorter page's height while the card grows past it, leaving the card see-through
+			// beneath it. Shrinking waits for the pop to run, so this taller page still fills the
+			// card while it closes.
+			if (OutgrowsSheet(stack)
+				&& stack.SheetPresentationController is UISheetPresentationController sheet)
+			{
+				ResizeSheet(stack, sheet);
+				return;
+			}
+
 			ContentMeasureInvalidated();
 			return;
 		}
@@ -405,6 +424,26 @@ internal sealed class PageHost : UIViewController
 			DeferredContentDetents.Remove(stack);
 			StartResize();
 		}
+	}
+
+	// whether this page needs a taller content sheet than the one showing
+	bool OutgrowsSheet(
+		UINavigationController stack)
+	{
+		if (stack.View is not UIView wrapper
+			|| stack.ViewControllers is not [PageHost anchor, ..])
+			return false;
+
+		// before iOS 16 only sheets on the private height detents follow their content
+		double maximum = OperatingSystem.IsIOSVersionAtLeast(16)
+			? anchor.MaximumDetentValue
+			: anchor.SheetDetents is null ? 0 : Navigator.SheetMaximum();
+
+		if (maximum <= 0)
+			return false;
+
+		double content = MeasureContent(maximum, anchor);
+		return content + wrapper.SafeAreaInsets.Bottom > wrapper.Bounds.Height + 0.5;
 	}
 
 	void SyncHostToSheet()
@@ -2137,7 +2176,9 @@ internal sealed class PageHost : UIViewController
 
 	void UpdateSystemInsets()
 	{
-		if (Page is not ContentView page)
+		// a page measured before it is shown has no window and no margins yet; it keeps the ones
+		// it was given until it has real ones
+		if (Page is not ContentView page || View?.Window is null)
 			return;
 
 		NSDirectionalEdgeInsets insets = SystemMinimumLayoutMargins;
