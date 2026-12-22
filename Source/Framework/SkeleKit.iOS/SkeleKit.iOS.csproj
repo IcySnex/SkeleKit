@@ -79,6 +79,7 @@
         <Compile Remove="Primitives/Fonts.cs" />
         <Compile Remove="Primitives/Keyboards.cs" />
         <Compile Remove="Primitives/ItemKey.cs" />
+        <Compile Remove="Primitives/TextLimit.cs" />
         <Compile Remove="App/**" />
 
         <Compile Include="App/Appearance.cs" />
