@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 
 namespace SkeleKit;
@@ -282,7 +283,7 @@ public abstract partial class View
 	/// <summary>
 	/// Entries in the view's long-press context menu. Empty for none.
 	/// </summary>
-	public IList<MenuAction> ContextMenu { get; } = [];
+	public IList<MenuAction> ContextMenu => field ??= new ContextMenuCollection(ApplyInteraction);
 
 	/// <summary>
 	/// Command invoked when the view is tapped.
@@ -1009,4 +1010,19 @@ public abstract partial class View
 
 	partial void ApplyFrame(
 		Rect frame);
+}
+
+// a view may get its first entry long after it was realized
+internal sealed class ContextMenuCollection(
+	Action added) : Collection<MenuAction>
+{
+	protected override void InsertItem(
+		int index,
+		MenuAction item)
+	{
+		base.InsertItem(index, item);
+
+		if (Count == 1)
+			added();
+	}
 }

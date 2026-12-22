@@ -421,6 +421,9 @@ public abstract partial class View
 
 		if (this is ContentView { Host: PageHost host })
 			host.ContentMeasureInvalidated();
+
+		if (native?.Superview is SkeleHeader header)
+			header.ContentMeasureInvalidated();
 	}
 
 	void ApplyContextMenu()

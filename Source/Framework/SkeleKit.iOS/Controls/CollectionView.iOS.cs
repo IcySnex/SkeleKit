@@ -3598,6 +3598,7 @@ internal sealed class SkeleHeader(
 	Action? toggle;
 	bool expanded;
 	Func<Thickness>? contentInsets;
+	bool contentChanged;
 
 
 	public View? Hosted { get; private set; }
@@ -3677,18 +3678,32 @@ internal sealed class SkeleHeader(
 			chevron.Transform = transform;
 	}
 
+	public void ContentMeasureInvalidated()
+	{
+		contentChanged = true;
+		SetNeedsLayout();
+	}
+
+	double MeasureHeight(
+		View hosted,
+		double width)
+	{
+		Thickness insets = contentInsets?.Invoke() ?? Thickness.Zero;
+		hosted.Measure(new(Math.Max(0, width - insets.Horizontal), double.PositiveInfinity));
+
+		return hosted.DesiredSize.Height + insets.Vertical;
+	}
+
 	public override UICollectionViewLayoutAttributes PreferredLayoutAttributesFittingAttributes(
 		UICollectionViewLayoutAttributes layoutAttributes)
 	{
 		if (FixedSize || Hosted is null)
 			return layoutAttributes;
 
-		Thickness insets = contentInsets?.Invoke() ?? Thickness.Zero;
-		double width = Math.Max(0, layoutAttributes.Frame.Width - insets.Horizontal);
-		Hosted.Measure(new(width, double.PositiveInfinity));
+		contentChanged = false;
 
 		CGRect frame = layoutAttributes.Frame;
-		frame.Height = (nfloat)(Hosted.DesiredSize.Height + insets.Vertical);
+		frame.Height = (nfloat)MeasureHeight(Hosted, frame.Width);
 		layoutAttributes.Frame = frame;
 
 		return layoutAttributes;
@@ -3697,6 +3712,18 @@ internal sealed class SkeleHeader(
 	public override void LayoutSubviews()
 	{
 		base.LayoutSubviews();
+
+		// the list only asks for a size when the view comes up, so content that changes its
+		// height later has to report it; once per change, so it can't loop
+		if (contentChanged)
+		{
+			contentChanged = false;
+
+			if (!FixedSize
+				&& Hosted is View changed
+				&& Math.Abs(MeasureHeight(changed, Bounds.Width) - Bounds.Height) > 0.5)
+				(Superview as UICollectionView)?.CollectionViewLayout.InvalidateLayout();
+		}
 
 		Thickness insets = contentInsets?.Invoke() ?? Thickness.Zero;
 		nfloat rightInset = 0;
