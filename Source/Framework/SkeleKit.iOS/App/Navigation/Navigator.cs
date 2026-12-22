@@ -326,7 +326,8 @@ internal sealed class Navigator(
 	internal static void RefreshSystemDetents(
 		UINavigationController stack,
 		UISheetPresentationController sheet,
-		bool layoutNow = false)
+		bool layoutNow = false,
+		bool animated = true)
 	{
 		if (stack.ViewControllers is not [PageHost anchor, ..] || anchor.SheetDetents is not IReadOnlyList<Detent> detents)
 			return;
@@ -346,7 +347,7 @@ internal sealed class Navigator(
 			}
 		}
 
-		if (UIAccessibility.IsReduceMotionEnabled)
+		if (!animated || UIAccessibility.IsReduceMotionEnabled)
 			Apply();
 		else
 			sheet.AnimateChanges(Apply);
@@ -420,6 +421,9 @@ internal sealed class Navigator(
 		PageHost anchor,
 		double maximum)
 	{
+		if (anchor.HeldContentHeight is double held)
+			return held;
+
 		PageHost page = anchor.ContentPage();
 
 		// a sheet that isn't presented yet hasn't laid out its page
@@ -469,7 +473,7 @@ internal sealed class Navigator(
 					anchor.MaximumDetentValue = maximum;
 
 					PageHost page = anchor.ContentPage();
-					content = page.MeasureContent(maximum, anchor);
+					content = anchor.HeldContentHeight ?? page.MeasureContent(maximum, anchor);
 				}
 
 				return (nfloat)detent.Resolve(maximum, content);

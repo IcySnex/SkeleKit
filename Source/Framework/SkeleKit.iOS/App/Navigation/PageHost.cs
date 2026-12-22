@@ -2,6 +2,7 @@ using System.Reflection.Metadata;
 using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
 using System.Windows.Input;
+using CoreAnimation;
 using ObjCRuntime;
 
 namespace SkeleKit;
@@ -196,6 +197,8 @@ internal sealed class PageHost : UIViewController
 	SheetGuard? dismissGuard;
 	bool hasContentDetent;
 	bool contentDetentPending;
+	bool textSizeOutdated;
+	double filledHeight;
 	bool hasAppeared;
 	bool sizesToPopover;
 	Size popoverMaximum;
@@ -270,6 +273,9 @@ internal sealed class PageHost : UIViewController
 		hasContentDetent;
 
 	internal double MaximumDetentValue { get; set; }
+
+	// keeps the sheet at this height, whatever its page needs
+	internal double? HeldContentHeight { get; set; }
 
 	// before iOS 16 the root page keeps the sheet's detents to rebuild them when the content changes
 	internal IReadOnlyList<Detent>? SheetDetents { get; set; }
@@ -352,6 +358,9 @@ internal sealed class PageHost : UIViewController
 		if (!hasAppeared || NavigationController is not UINavigationController stack)
 			return;
 
+		PageHost? leaving = transition?.GetViewControllerForKey(UITransitionContext.FromViewControllerKey) as PageHost;
+		bool closesKeyboard = leaving is { Page.PageKeyboardShown: true };
+
 		// a back button pops right away, so the sheet can animate with it; an interactive back
 		// gesture would resize the sheet under the finger, which reads as a second animation.
 		// Defer that case until the gesture has committed and the pop has settled.
@@ -365,11 +374,15 @@ internal sealed class PageHost : UIViewController
 			// shorter page's height while the card grows past it, leaving the card see-through
 			// beneath it. Shrinking waits for the pop to run, so this taller page still fills the
 			// card while it closes.
-			if (OutgrowsSheet(stack)
-				&& stack.SheetPresentationController is UISheetPresentationController sheet)
+			if (stack.SheetPresentationController is UISheetPresentationController sheet)
 			{
-				ResizeSheet(stack, sheet);
-				return;
+				// before iOS 16 the keyboard collapses the sheet as the pop starts, so the height showing says
+				// nothing about whether this page fits: resize right away, whichever page is taller
+				if ((closesKeyboard && !OperatingSystem.IsIOSVersionAtLeast(16)) || OutgrowsSheet(stack, out _))
+				{
+					ResizeSheet(stack, sheet);
+					return;
+				}
 			}
 
 			ContentMeasureInvalidated();
@@ -379,6 +392,7 @@ internal sealed class PageHost : UIViewController
 		DeferredContentDetents.Remove(stack);
 		DeferredContentDetents.Add(stack, DeferredDetentMarker);
 
+		NSObject? hold = HoldSheet(stack, leaving, closesKeyboard);
 		bool started = false;
 
 		void StartResize()
@@ -387,9 +401,21 @@ internal sealed class PageHost : UIViewController
 				return;
 
 			started = true;
+			hold?.Dispose();
 			DeferredContentDetents.Remove(stack);
 			PendingDetentPages.Remove(stack);
 			PendingDetentPages.Add(stack, this);
+			ReleaseSheet(stack);
+
+			if (stack.SheetPresentationController is UISheetPresentationController sheet
+				&& OutgrowsSheet(stack, out double height))
+			{
+				FillSheet(leaving, height);
+				leaving?.FillSheet(this, height);
+				ResizeSheet(stack, sheet);
+				return;
+			}
+
 			ContentMeasureInvalidated();
 		}
 
@@ -402,16 +428,26 @@ internal sealed class PageHost : UIViewController
 		});
 
 		bool scheduled = interactive.AnimateAlongsideTransition(
-			static _ => { },
+			_ =>
+			{
+				// a taller page runs past the card's edge instead of being cut off above it
+				if (hold is null && OutgrowsSheet(stack, out double height))
+					FillSheet(leaving, height);
+			},
 			context =>
 			{
+				hold?.Dispose();
+				filledHeight = 0;
+
+				if (leaving is not null)
+					leaving.filledHeight = 0;
+
 				if (context.IsCancelled)
 				{
 					DeferredContentDetents.Remove(stack);
 					PendingDetentPages.Remove(stack);
-
-					if (started)
-						(stack.TopViewController as PageHost)?.ContentMeasureInvalidated();
+					ReleaseSheet(stack);
+					(stack.TopViewController as PageHost)?.ContentMeasureInvalidated();
 
 					return;
 				}
@@ -426,10 +462,123 @@ internal sealed class PageHost : UIViewController
 		}
 	}
 
-	// whether this page needs a taller content sheet than the one showing
-	bool OutgrowsSheet(
+	// Holds the sheet at the height showing while a finger drags the page back. The keyboard adds its height to the
+	// sheet and takes it back as soon as the gesture starts, so with one up the hold has to wait until it's gone; the
+	// returned observer does that.
+	NSObject? HoldSheet(
+		UINavigationController stack,
+		PageHost? leaving,
+		bool closesKeyboard)
+	{
+		if (stack.View is not UIView wrapper
+			|| stack.ViewControllers is not [PageHost anchor, ..]
+			|| stack.SheetPresentationController is not UISheetPresentationController sheet)
+			return null;
+
+		double height = wrapper.Bounds.Height - (wrapper.Window?.SafeAreaInsets.Bottom ?? 0);
+
+		if (!closesKeyboard || leaving is null)
+		{
+			anchor.HeldContentHeight = height;
+			return null;
+		}
+
+		// the sheet's own observer is older, so it has reacted to the keyboard by the time this runs
+		return UIKeyboard.Notifications.ObserveWillHide((_, _) =>
+		{
+			anchor.HeldContentHeight = height;
+
+			UIView.PerformWithoutAnimation(() =>
+			{
+				if (OperatingSystem.IsIOSVersionAtLeast(16))
+				{
+					sheet.InvalidateDetents();
+					sheet.ContainerView?.SetNeedsLayout();
+					sheet.ContainerView?.LayoutIfNeeded();
+				}
+				else
+					Navigator.RefreshSystemDetents(stack, sheet, layoutNow: true, animated: false);
+			});
+
+			// The keyboard's own collapse is already running, and UIKit puts every view in it at the collapsed height
+			// once the finger lifts. Takes them out, except the ones that slide sideways with the finger.
+			foreach (PageHost page in new[] { this, leaving })
+			{
+				StopResizing(page.View!, true);
+
+				for (UIView? view = page.View!.Superview; view is not null && !ReferenceEquals(view, sheet.ContainerView); view = view.Superview)
+					StopResizing(view, false);
+			}
+
+			OutgrowsSheet(stack, out double needed);
+			FillSheet(leaving, Math.Max(needed, wrapper.Bounds.Height));
+			leaving.FillSheet(this, wrapper.Bounds.Height);
+		});
+	}
+
+	static void StopResizing(
+		UIView view,
+		bool subviews)
+	{
+		CALayer layer = view.Layer;
+		bool slides = layer.AnimationKeys?.Any(key =>
+			layer.AnimationForKey(key) is CABasicAnimation { KeyPath: "position", From: NSValue from }
+			&& Math.Abs(from.CGPointValue.X) > 0.5) is true;
+
+		if (!slides)
+			layer.RemoveAllAnimations();
+
+		if (!subviews)
+			return;
+
+		foreach (UIView child in view.Subviews)
+			StopResizing(child, true);
+	}
+
+	static void ReleaseSheet(
 		UINavigationController stack)
 	{
+		if (stack.ViewControllers is [PageHost anchor, ..])
+			anchor.HeldContentHeight = null;
+	}
+
+	// A back gesture holds both pages in views that keep the starting height until the pop settles, which cuts this
+	// page off and leaves the growing card empty beneath it. At its final height the card reveals the page instead.
+	void FillSheet(
+		PageHost? other,
+		double height)
+	{
+		if (other?.View is not UIView otherView)
+			return;
+
+		filledHeight = height;
+
+		UIView.PerformWithoutAnimation(() =>
+		{
+			// only what's inside the view that slides with the finger: UIKit puts that one back where it planned to
+			for (UIView view = View!; view.Superview is UIView parent && !otherView.IsDescendantOfView(parent); view = parent)
+			{
+				nfloat previous = view.Frame.Height;
+
+				foreach (UIView sibling in parent.Subviews)
+				{
+					if (ReferenceEquals(sibling, view) || sibling.Frame.Height == previous)
+						sibling.Frame = new(sibling.Frame.X, sibling.Frame.Y, sibling.Frame.Width, height);
+				}
+			}
+
+			View!.SetNeedsLayout();
+			View.LayoutIfNeeded();
+		});
+	}
+
+	// whether this page needs a taller content sheet than the one showing, and how tall
+	bool OutgrowsSheet(
+		UINavigationController stack,
+		out double height)
+	{
+		height = 0;
+
 		if (stack.View is not UIView wrapper
 			|| stack.ViewControllers is not [PageHost anchor, ..])
 			return false;
@@ -442,8 +591,8 @@ internal sealed class PageHost : UIViewController
 		if (maximum <= 0)
 			return false;
 
-		double content = MeasureContent(maximum, anchor);
-		return content + wrapper.SafeAreaInsets.Bottom > wrapper.Bounds.Height + 0.5;
+		height = MeasureContent(maximum, anchor) + wrapper.SafeAreaInsets.Bottom;
+		return height > wrapper.Bounds.Height + 0.5;
 	}
 
 	void SyncHostToSheet()
@@ -452,15 +601,19 @@ internal sealed class PageHost : UIViewController
 		// wrapper here lets the page fill the sheet while the transition still runs, clipped by
 		// the card instead of leaving a gap
 		if (View is not UIView view
-			|| NavigationController?.View is not UIView wrapper
-			|| (view.Bounds.Width == wrapper.Bounds.Width && view.Bounds.Height == wrapper.Bounds.Height))
+			|| NavigationController?.View is not UIView wrapper)
+			return;
+
+		nfloat height = (nfloat)Math.Max(wrapper.Bounds.Height, filledHeight);
+
+		if (view.Bounds.Width == wrapper.Bounds.Width && view.Bounds.Height == height)
 			return;
 
 		view.Frame = new(
 			view.Frame.X,
 			view.Frame.Y,
 			wrapper.Bounds.Width,
-			wrapper.Bounds.Height);
+			height);
 	}
 
 	internal double MeasureContent(
@@ -624,6 +777,9 @@ internal sealed class PageHost : UIViewController
 		{
 			Page?.InvalidateSubtree();
 			View?.SetNeedsLayout();
+
+			// a covered page's labels keep the old text size until they are back in a window
+			textSizeOutdated = View?.Window is null;
 		});
 
 	// ReSharper disable once UnusedMember.Local
@@ -2077,6 +2233,13 @@ internal sealed class PageHost : UIViewController
 			appearingTransition = previous;
 		}
 
+		// before the glass sheets of iOS 26 a sheet is see-through wherever its page doesn't reach while the height
+		// animates
+		if (hasContentDetent
+			&& !OperatingSystem.IsIOSVersionAtLeast(26)
+			&& NavigationController?.View is UIView wrapper)
+			wrapper.BackgroundColor = Page.Native.BackgroundColor;
+
 		ApplyPopDetent(transition);
 
 		NavigationController?.SetNavigationBarHidden(Page.HidesNavigationBar, animated);
@@ -2337,6 +2500,12 @@ internal sealed class PageHost : UIViewController
 
 		if (Page is null)
 			return;
+
+		if (textSizeOutdated && View?.Window is not null)
+		{
+			textSizeOutdated = false;
+			Page.InvalidateSubtree();
+		}
 
 		LayoutNavigationAccessory();
 		UpdateSystemInsets();
