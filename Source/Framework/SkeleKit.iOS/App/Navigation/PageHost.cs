@@ -364,7 +364,10 @@ internal sealed class PageHost : UIViewController
 		// a back button pops right away, so the sheet can animate with it; an interactive back
 		// gesture would resize the sheet under the finger, which reads as a second animation.
 		// Defer that case until the gesture has committed and the pop has settled.
-		if (transition is not { InitiallyInteractive: true } interactive)
+		//
+		// The sheet can't resize cleanly before the keyboard is gone, so a back button waits for that as well.
+		if (transition is not IUIViewControllerTransitionCoordinator interactive
+			|| (!interactive.InitiallyInteractive && !closesKeyboard))
 		{
 			DeferredContentDetents.Remove(stack);
 			PendingDetentPages.Remove(stack);
@@ -374,15 +377,11 @@ internal sealed class PageHost : UIViewController
 			// shorter page's height while the card grows past it, leaving the card see-through
 			// beneath it. Shrinking waits for the pop to run, so this taller page still fills the
 			// card while it closes.
-			if (stack.SheetPresentationController is UISheetPresentationController sheet)
+			if (stack.SheetPresentationController is UISheetPresentationController sheet
+				&& OutgrowsSheet(stack, out _))
 			{
-				// before iOS 16 the keyboard collapses the sheet as the pop starts, so the height showing says
-				// nothing about whether this page fits: resize right away, whichever page is taller
-				if ((closesKeyboard && !OperatingSystem.IsIOSVersionAtLeast(16)) || OutgrowsSheet(stack, out _))
-				{
-					ResizeSheet(stack, sheet);
-					return;
-				}
+				ResizeSheet(stack, sheet);
+				return;
 			}
 
 			ContentMeasureInvalidated();
@@ -419,6 +418,11 @@ internal sealed class PageHost : UIViewController
 			ContentMeasureInvalidated();
 		}
 
+		// registered after the hold's observer, so the sheet is back at the height showing by then
+		NSObject? closing = interactive.InitiallyInteractive
+			? null
+			: UIKeyboard.Notifications.ObserveWillHide((_, _) => StartResize());
+
 		// the finger has left the screen: the gesture has committed and the pop is now animating
 		// to completion, so start the height animation alongside the remainder of the transition
 		interactive.NotifyWhenInteractionChanges(context =>
@@ -437,6 +441,7 @@ internal sealed class PageHost : UIViewController
 			context =>
 			{
 				hold?.Dispose();
+				closing?.Dispose();
 				filledHeight = 0;
 
 				if (leaving is not null)
@@ -457,6 +462,7 @@ internal sealed class PageHost : UIViewController
 
 		if (!scheduled)
 		{
+			closing?.Dispose();
 			DeferredContentDetents.Remove(stack);
 			StartResize();
 		}
@@ -631,7 +637,16 @@ internal sealed class PageHost : UIViewController
 
 		Size desired = page.MeasurePageContent(new(Math.Max(0, width), maximum));
 
-		return desired.Height + chromeHost.ChromeHeight(page);
+		double height = desired.Height + chromeHost.SheetChromeHeight(page);
+
+		// the system adds the bottom safe area to every detent itself
+		double detent = height - chromeHost.SheetBottomSafeArea();
+
+		// except for detents up to 100 from iOS 26 on
+		if (OperatingSystem.IsIOSVersionAtLeast(26))
+			detent = Math.Max(detent, Math.Min(height, 101));
+
+		return detent;
 	}
 
 	internal Size MeasurePopover(
@@ -740,30 +755,52 @@ internal sealed class PageHost : UIViewController
 	}
 
 	double ChromeHeight(
+		ContentView page) =>
+		TopChromeHeight(page) + BottomChromeHeight(page);
+
+	// the keyboard covers the bottom chrome, so a sheet above it doesn't need the room
+	double SheetChromeHeight(
+		ContentView page) =>
+		TopChromeHeight(page) + (page.PageKeyboardShown ? 0 : BottomChromeHeight(page));
+
+	double TopChromeHeight(
 		ContentView page)
 	{
-		if (NavigationController is not UINavigationController navigation)
+		if (NavigationController is not UINavigationController navigation
+			|| navigation.NavigationBarHidden
+			|| !page.SafeAreaEdges.HasFlag(SafeAreaEdges.Top))
 			return 0;
 
-		double height = 0;
+		double top = Math.Max(View?.SafeAreaInsets.Top ?? 0, page.PageExtraInsets.Top);
 
-		if (page.SafeAreaEdges.HasFlag(SafeAreaEdges.Top) && !navigation.NavigationBarHidden)
-		{
-			double top = Math.Max(View?.SafeAreaInsets.Top ?? 0, page.PageExtraInsets.Top);
+		return Math.Max(top, navigation.NavigationBar.Bounds.Height);
+	}
 
-			height += Math.Max(top, navigation.NavigationBar.Bounds.Height);
-		}
+	double BottomChromeHeight(
+		ContentView page)
+	{
+		if (NavigationController is not UINavigationController navigation
+			|| !page.SafeAreaEdges.HasFlag(SafeAreaEdges.Bottom))
+			return 0;
 
-		// the page's content area is inset from the bottom too, so the detent has to cover it
-		if (page.SafeAreaEdges.HasFlag(SafeAreaEdges.Bottom))
-		{
-			double toolbar = navigation.ToolbarHidden ? 0 : navigation.Toolbar.Bounds.Height;
-			double bottom = Math.Max(View?.SafeAreaInsets.Bottom ?? 0, page.PageExtraInsets.Bottom);
+		double toolbar = navigation.ToolbarHidden ? 0 : navigation.Toolbar.Bounds.Height;
+		double bottom = Math.Max(View?.SafeAreaInsets.Bottom ?? 0, page.PageExtraInsets.Bottom);
 
-			height += Math.Max(bottom, toolbar);
-		}
+		return Math.Max(bottom, toolbar);
+	}
 
-		return height;
+	double SheetBottomSafeArea()
+	{
+		if (NavigationController?.View is not UIView wrapper)
+			return 0;
+
+		if (wrapper.Window is not null)
+			return wrapper.SafeAreaInsets.Bottom;
+
+		// a sheet that isn't presented yet reports no safe area; on iPhone it will sit on the bottom edge
+		return UIDevice.CurrentDevice.UserInterfaceIdiom == UIUserInterfaceIdiom.Phone
+			? KeyWindow.Current?.SafeAreaInsets.Bottom ?? 0
+			: 0;
 	}
 
 
@@ -2524,7 +2561,7 @@ internal sealed class PageHost : UIViewController
 		CGRect frame = View.Bounds;
 
 		nfloat availableWidth = frame.Width - (nfloat)extra.Horizontal;
-		nfloat chrome = (nfloat)ChromeHeight(Page);
+		nfloat chrome = (nfloat)SheetChromeHeight(Page);
 
 		if (contentWidth != availableWidth || contentChrome != chrome)
 		{
