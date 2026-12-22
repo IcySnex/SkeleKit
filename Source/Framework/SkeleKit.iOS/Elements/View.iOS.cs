@@ -591,6 +591,13 @@ public abstract partial class View
 		CGRect next = new(frame.X, frame.Y, frame.Width, frame.Height);
 		bool resized = current.Size != next.Size;
 
+		// a view without a place yet appears at it, inside an animation it would fly in from the parent's corner
+		if (current.Size == CGSize.Empty && resized && UIView.AnimationsEnabled && UIView.InheritedAnimationDuration > 0)
+		{
+			UIView.PerformWithoutAnimation(() => ApplyNativeFrame(frame));
+			return;
+		}
+
 		// always bounds+center, never Frame: an animation can leave the native transform non-identity
 		// while the model reads as untransformed, and setting Frame under a transform is undefined.
 		// The origin stays — a scroll view keeps its content offset there
@@ -1060,6 +1067,58 @@ internal sealed class ContextMenuDelegate : NSObject, IUIContextMenuInteractionD
 		UIContextMenuInteraction interaction,
 		CGPoint location) =>
 		element?.MenuConfiguration();
+
+	public UITargetedPreview? GetPreviewForHighlightingMenu(
+		UIContextMenuInteraction interaction,
+		UIContextMenuConfiguration configuration) =>
+		interaction.View is { Window: not null } view && ResizableParameters(view) is { } parameters
+			? new(view, parameters)
+			: null;
+
+	// A menu action may have moved the view, and by default it flies back to where it was lifted from. UIKit animates
+	// it to the new place itself and reads that from the screen, so the view's own animation has to be gone by then.
+	public UITargetedPreview? GetPreviewForDismissingMenu(
+		UIContextMenuInteraction interaction,
+		UIContextMenuConfiguration configuration)
+	{
+		if (interaction.View is not { Window: not null, Superview: { } parent } view)
+			return null;
+
+		if (ResizableParameters(view) is { } parameters)
+		{
+			// only the move is UIKit's here, the view keeps animating its own size
+			foreach (string key in view.Layer.AnimationKeys ?? [])
+				if (key.StartsWith("position"))
+					view.Layer.RemoveAnimation(key);
+
+			return new(view, parameters, new UIPreviewTarget(parent, view.Center));
+		}
+
+		view.Layer.RemoveAllAnimations();
+		CATransaction.Flush();
+
+		return new(view);
+	}
+
+
+	// before iOS 26 the lifted view is clipped to the size it was lifted with, so one that grows needs room beside it.
+	// a view without a background keeps the default, UIKit puts a plate behind it.
+	static UIPreviewParameters? ResizableParameters(
+		UIView view)
+	{
+		const float room = 16;
+
+		if (OperatingSystem.IsIOSVersionAtLeast(26) || view.BackgroundColor is not { } background || background.CGColor.Alpha == 0)
+			return null;
+
+		return new()
+		{
+			BackgroundColor = UIColor.Clear,
+			VisiblePath = UIBezierPath.FromRect(view.Bounds.Inset(-room, 0)),
+			// measured from the visible path, not from the view
+			ShadowPath = UIBezierPath.FromRoundedRect(new CGRect(new CGPoint(room, 0), view.Bounds.Size), view.Layer.CornerRadius)
+		};
+	}
 }
 
 internal sealed class PointerInteractionDelegate : UIPointerInteractionDelegate

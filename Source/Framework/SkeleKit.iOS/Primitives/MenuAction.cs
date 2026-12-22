@@ -28,6 +28,11 @@ public sealed class MenuAction
 	public bool IsDestructive { get; set; }
 
 	/// <summary>
+	/// Whether the entry shows a checkmark.
+	/// </summary>
+	public bool IsChecked { get; set; }
+
+	/// <summary>
 	/// Command invoked when the action is chosen.
 	/// </summary>
 	public ICommand? Command { get; set; }

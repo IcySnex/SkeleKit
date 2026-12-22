@@ -27,6 +27,9 @@ internal static class MenuActionExtensions
 		if (entry.IsDestructive)
 			action.Attributes = UIMenuElementAttributes.Destructive;
 
+		if (entry.IsChecked)
+			action.State = UIMenuElementState.On;
+
 		return action;
 	}
 
